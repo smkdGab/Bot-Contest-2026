@@ -239,6 +239,17 @@ class K10Transport:
         if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
             self.log('DROP', self.last_event_error)
 
+    def _event_body(self, packet):
+        # Verified on running 8341ec4: events omit trailers, ACKs include them.
+        size = {0x8F:1034, 0x8E:1034, 0x9F:12, 0xAF:12, 0xA0:13}.get(packet[0])
+        if packet[0] == 0x7F and len(packet) >= 10:
+            size = 10 + 10*(packet[8]+packet[9])
+        if len(packet) == size:
+            return packet, 'diagnostics=absent'
+        if size is not None and len(packet) == size+8:
+            return packet[:-8], self._diagnostics(packet)
+        raise ValueError(f'Invalid event length: {len(packet)} bytes; expected {size} or {size+8 if size is not None else "unknown"}')
+
     def _receive(self):
         while not self.done.is_set():
             try:
@@ -265,7 +276,8 @@ class K10Transport:
                 self.background_events += 1
             if packet[0] in (0x9F, 0xAF, 0xA0, 0x7F):
                 try:
-                    reading = decode_sensor(packet[:-8], time.monotonic())
+                    body, diagnostics = self._event_body(packet)
+                    reading = decode_sensor(body, time.monotonic())
                 except ValueError as error:
                     self._invalid_event(packet, error)
                     continue
@@ -281,11 +293,12 @@ class K10Transport:
                     self.sensors[reading.name] = reading
                 if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
                     values = ' '.join(f'{key}={value!r}' for key, value in reading.values.items())
-                    self.log('READ', f'{reading.name} {self._diagnostics(packet)} {values}')
+                    self.log('READ', f'{reading.name} {diagnostics} {values}')
                 continue
             if packet[0] in (0x8F, 0x8E):
                 try:
-                    frame = decode_frame(b"\x8f"+packet[1:-8], time.monotonic())
+                    body, diagnostics = self._event_body(packet)
+                    frame = decode_frame(b"\x8f"+body[1:], time.monotonic())
                 except ValueError as error:
                     self._invalid_event(packet, error)
                     continue
@@ -300,7 +313,7 @@ class K10Transport:
                         continue
                 if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
                     values = f'values={frame.values_mm}' if self.trace.wire else f'{len(frame.values_mm)} cells; min={min(frame.values_mm)} max={max(frame.values_mm)}'
-                    self.log('READ', f'{name} frame={frame.frame_id} device_ms={frame.timestamp_ms} {self._diagnostics(packet)} {values}')
+                    self.log('READ', f'{name} frame={frame.frame_id} device_ms={frame.timestamp_ms} {diagnostics} {values}')
                 continue
             with self.lock:
                 if self.pending is None or packet[0] != self.pending[0]:

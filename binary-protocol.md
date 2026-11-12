@@ -63,7 +63,7 @@ Empty:     (no bytes)                                   ← HEARTBEAT / REBOOT (
 
 ### UDP reply trailer (current firmware)
 
-Over UDP, every non-empty reply appends an 8-byte diagnostics trailer:
+Over UDP, command replies append an 8-byte diagnostics trailer:
 
 ```
 [protocol response bytes...] [rx_seq_be32] [server_millis_be32]
@@ -74,6 +74,13 @@ Over UDP, every non-empty reply appends an 8-byte diagnostics trailer:
 
 This includes ACK-style replies such as `[action][resp_code]`.
 The ACK is no longer an echo of the full incoming frame.
+
+Runtime verification on installed `8341ec4` (dirty `lightercode` build) found
+asynchronous sensor events without this trailer. Validate exact event lengths
+both with and without the trailer; command ACKs still require it. The same build
+accepts a one-byte compass stream rate and rejects the two-byte form listed
+below. Its IMU `SET_CONFIG` rejects the documented payload even with values read
+from `GET_CONFIG`; that discrepancy needs the actual firmware handlers to resolve.
 
 ### Action byte encoding
 

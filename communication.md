@@ -59,7 +59,10 @@ Only one IP can hold master control at a time. A second `REGISTER` from a differ
 - **Heartbeat**: watchdog timeout is **50 ms**; send every <= 30 ms to stay safe
 - **Runtime gate**: command dispatch is enabled only while Wi-Fi is network-ready
 - **ACK format change**: ACK reply is `[action][resp_code]` (not full-frame echo)
-- **Diagnostics trailer**: all non-empty UDP replies append `[rx_seq_be32][server_millis_be32]`
+- **Diagnostics trailer**: command replies append `[rx_seq_be32][server_millis_be32]`.
+  Running build `8341ec4` omits it on asynchronous sensor events. Clients must
+  accept only exact documented event lengths, with or without the 8-byte trailer.
+  This runtime behavior differs from the general trailer statement in the protocol reference.
 
 ### Frame exchange
 
@@ -150,6 +153,25 @@ curl -s "http://192.168.1.100/botserver?cmd=29" | xxd
 ```
 
 ---
+
+## Live firmware logs
+
+On the installed `k10-bot` build `lightercode` / `8341ec4` (dirty working tree),
+the served `logservice.html` uses these verified, read-only endpoints:
+
+| GET path | Response |
+|---|---|
+| `/api/logs` | JSON array of loggers: `name`, `level`, `max_rows`, `count` |
+| `/api/logs/<name>` | JSON array of entries: `ts`, `level`, `source`, `message` |
+| `/logs/<name>` | Download link exposed by the log page |
+
+`ts` is the board's uptime in milliseconds. Discover logger names from the list;
+this build exposes `debug`, `svc`, `bot`, and `esp`, each retaining up to 40 rows.
+Polling returns a rolling snapshot, not an append-only stream: deduplicate
+overlapping rows, and capture during a fault before entries are overwritten.
+Firmware messages can contain credentials; redact them before displaying or saving.
+These routes were verified against the running board and its served page;
+availability on other builds must be checked. The static page alone cannot add routes.
 
 ## Concurrent use
 

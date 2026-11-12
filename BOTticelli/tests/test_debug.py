@@ -102,21 +102,23 @@ def test_debug_query_and_http_show_bytes_and_decoded_values(bot, http_bot, capsy
         assert term in trace
 
 
-def test_debug_explains_missing_lidar_diagnostics_without_accepting_bad_frames(bot, monkeypatch, capsys):
+def test_debug_accepts_exact_untrailed_lidar_but_rejects_truncated_events(bot, monkeypatch, capsys):
     send = bot.send
     def missing_trailer(body, target):
         if body[0] == 0x8F:
+            bot.sock.sendto(body[:-1], target)
             bot.sock.sendto(body, target)
         else:
             send(body, target)
     monkeypatch.setattr(bot, 'send', missing_trailer)
     args = parse('--debug-wire sensor lidar watch --seconds .06', bot)
     with bench(args) as client:
-        with pytest.raises(TimeoutError, match='last rejected event:.*wire bytes=1034'):
-            client.execute(args)
-        assert client.transport.lidar is None
+        client.execute(args)
+        assert client.transport.lidar is not None
+        assert client.transport.invalid_events > 0
     trace = capsys.readouterr().err
-    assert 'DROP' in trace and 'expected 1034 (1042 UDP bytes including diagnostics)' in trace
+    assert 'DROP' in trace and 'expected 1034 or 1042' in trace
+    assert 'diagnostics=absent' in trace
     assert 'invalid_events=' in trace
 
 
