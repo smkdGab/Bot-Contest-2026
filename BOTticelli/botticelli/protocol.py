@@ -11,11 +11,15 @@ import time
 
 STATUS = {1:'invalid parameters', 2:'invalid values', 3:'operation failed / device unsupported',
           4:'service not started', 5:'unknown service', 6:'unknown command', 7:'not master'}
+ACTION_NAMES = {0x41:'register (token hidden)', 0x42:'unregister', 0x28:'stop DC motors',
+                0x22:'configure servo', 0x24:'set servo angle', 0x23:'set servo speed'}
 
 
 class DebugTrace:
     """Bounded asynchronous stderr output; control threads never write to a terminal."""
-    def __init__(self, stream=None):
+    def __init__(self, stream=None, *, wire=False):
+        self.wire = wire
+        self.beats, self.last_beat, self.max_gap = 0, 0., 0.
         self.stream = stream if stream is not None else sys.stderr
         self.started = time.monotonic()
         self.lines = queue.Queue(maxsize=256)
@@ -27,6 +31,35 @@ class DebugTrace:
     def __call__(self, event, detail='', packet=None):
         if self.done.is_set():
             return
+        if not self.wire:
+            if event == 'MATCH':
+                event = 'ACK'
+                for action, name in ACTION_NAMES.items():
+                    detail = detail.replace(f'action=0x{action:02x}', name)
+                detail = detail.replace('status=0x00', 'OK')
+            if event in ('RX', 'WAIT') or event == 'DATA' and detail == 'ok=True':
+                return
+            if event == 'TX' and packet == b'\x43':
+                self.beats += 1
+                now = time.monotonic()
+                if self.last_beat:
+                    self.max_gap = max(self.max_gap, now-self.last_beat)
+                self.last_beat = now
+                if self.beats % 40:
+                    return
+                event, detail, packet = 'HEARTBEAT', f'{self.beats} sent; largest gap {self.max_gap*1000:.1f} ms', None
+            elif packet:
+                action = packet[0]
+                name = ACTION_NAMES.get(action, f'action 0x{action:02x}')
+                if action in (0x22, 0x23, 0x24) and len(packet) >= 3:
+                    channels = ', '.join(f'S{i}' for i in range(6) if packet[1] & (1 << i))
+                    value = ({0:'180-degree', 1:'270-degree', 2:'continuous'}.get(packet[2], '?')
+                             if action == 0x22 else f'{struct.unpack_from(">h", packet, 2)[0]} degrees'
+                             if action == 0x24 and len(packet) == 4 else f'{struct.unpack_from("b", packet, 2)[0]}%')
+                    name += f': {channels} → {value}'
+                detail, packet = f'{detail}: {name}', None
+            if len(detail) > 220:
+                detail = detail[:220] + ' … (use --debug-wire for full data)'
         wire = ''
         if packet is not None:
             # Register may echo a token on old firmware; Wi-Fi frames contain credentials.
@@ -175,7 +208,8 @@ class K10Transport:
         self.lidar = None
         self.lidar_intensity = None
         self.sensors = {}
-        self.trace = DebugTrace() if debug else None
+        self.trace = DebugTrace(wire=debug == 'wire') if debug else None
+        self.event_actions, self.background_events = set(), 0
         self.log('OPEN', f'UDP local={self.sock.getsockname()} remote={self.address} timeout={timeout:g}s')
         self.receiver = threading.Thread(target=self._receive, name="k10-receiver", daemon=True)
         self.receiver.start()
@@ -202,7 +236,8 @@ class K10Transport:
     def _invalid_event(self, packet, error):
         self.invalid_events += 1
         self.last_event_error = f'action 0x{packet[0]:02x}, wire bytes={len(packet)}: {error}'
-        self.log('DROP', self.last_event_error)
+        if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
+            self.log('DROP', self.last_event_error)
 
     def _receive(self):
         while not self.done.is_set():
@@ -226,6 +261,8 @@ class K10Transport:
                 self.log('DROP', f'unexpected sender={sender}; expected={self.address}')
                 continue
             self.received += 1
+            if packet[0] in (0x9F, 0xAF, 0xA0, 0x7F, 0x8F, 0x8E) and packet[0] not in self.event_actions:
+                self.background_events += 1
             if packet[0] in (0x9F, 0xAF, 0xA0, 0x7F):
                 try:
                     reading = decode_sensor(packet[:-8], time.monotonic())
@@ -238,10 +275,11 @@ class K10Transport:
                         modulus = 2**32 if reading.name in ("imu", "bump") else 2**16
                         delta = (reading.values["frame_id"]-previous.values["frame_id"]) % modulus
                         if not 0 < delta < modulus//2:
-                            self.log('DROP', f'{reading.name} stale/duplicate frame={reading.values["frame_id"]} previous={previous.values["frame_id"]}')
+                            if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
+                                self.log('DROP', f'{reading.name} stale/duplicate frame={reading.values["frame_id"]} previous={previous.values["frame_id"]}')
                             continue
                     self.sensors[reading.name] = reading
-                if self.trace is not None:
+                if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
                     values = ' '.join(f'{key}={value!r}' for key, value in reading.values.items())
                     self.log('READ', f'{reading.name} {self._diagnostics(packet)} {values}')
                 continue
@@ -257,10 +295,12 @@ class K10Transport:
                     if previous is None or 0 < ((frame.frame_id-previous.frame_id) & 0xFFFF) < 0x8000:
                         setattr(self, name, frame)
                     else:
-                        self.log('DROP', f'{name} stale/duplicate frame={frame.frame_id} previous={previous.frame_id}')
+                        if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
+                            self.log('DROP', f'{name} stale/duplicate frame={frame.frame_id} previous={previous.frame_id}')
                         continue
-                if self.trace is not None:
-                    self.log('READ', f'{name} frame={frame.frame_id} device_ms={frame.timestamp_ms} {self._diagnostics(packet)} values={frame.values_mm}')
+                if self.trace is not None and (self.trace.wire or packet[0] in self.event_actions):
+                    values = f'values={frame.values_mm}' if self.trace.wire else f'{len(frame.values_mm)} cells; min={min(frame.values_mm)} max={max(frame.values_mm)}'
+                    self.log('READ', f'{name} frame={frame.frame_id} device_ms={frame.timestamp_ms} {self._diagnostics(packet)} {values}')
                 continue
             with self.lock:
                 if self.pending is None or packet[0] != self.pending[0]:
@@ -285,6 +325,9 @@ class K10Transport:
 
     def request(self, frame: bytes, *, cleanup: bool = False, length: int | tuple[int, int] = 2, allow_status: bool = False) -> bytes:
         with self.request_lock:
+            events = {0x83:(0x8F,), 0x89:(0x8E,), 0x93:(0x9F,), 0xA2:(0xAF, 0xA0), 0x72:(0x7F,)}.get(frame[0], ())
+            if events and len(frame) > 1:
+                (self.event_actions.update if frame[1] else self.event_actions.difference_update)(events)
             if self.fault.is_set() and not cleanup:
                 raise RuntimeError("K10 session failed; start a new session, never replay motion")
             received, other_sender, other_action = self.received, self.other_sender, self.other_action
@@ -364,6 +407,7 @@ class K10Transport:
         self.done.set()
         self.sock.close()
         self.receiver.join()
-        self.log('CLOSE', f'UDP received={self.received} wrong_sender={self.other_sender} unmatched={self.other_action} invalid_events={self.invalid_events}')
+        self.log('CLOSE', f'UDP received={self.received} wrong_sender={self.other_sender} unmatched={self.other_action} invalid_events={self.invalid_events}'
+                 if self.trace is not None and self.trace.wire else f'{self.received} packets received; {self.background_events} unsolicited sensor packets hidden')
         if self.trace is not None:
             self.trace.close()

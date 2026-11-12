@@ -13,8 +13,35 @@ from botticelli.protocol import DebugTrace, K10Transport
 from test_hardware import bench, bot, http_bot, parse
 
 
+def test_readable_debug_hides_unsolicited_sensor_payloads(bot, capsys):
+    args = parse('--debug servo positional angle S1 270 --seconds .08', bot)
+    # Reproduce a board already streaming, without requesting any sensor stream.
+    bot.active.update({0x83:True, 0x89:True, 0xA2:True, 0x93:True})
+    with bench(args) as client:
+        client.execute(args)
+    trace = capsys.readouterr().err
+    assert 'set servo angle: S1 → 270 degrees' in trace
+    assert 'set servo angle: S1 → 0 degrees' in trace
+    assert 'ACK' in trace and 'OK' in trace
+    assert 'unsolicited sensor packets hidden' in trace
+    for noise in ('hex=', 'values=(', 'Invalid LiDAR', 'READ', 'WAIT', 'accel_mg='):
+        assert noise not in trace
+    assert client.transport is None and not client.cleanup_errors
+
+
+def test_readable_heartbeat_is_summarized_without_losing_wire_mode():
+    stream = io.StringIO()
+    trace = DebugTrace(stream)
+    for _ in range(80):
+        trace('TX', 'heartbeat', b'\x43')
+    trace.close()
+    text = stream.getvalue()
+    assert len(text.splitlines()) == 2
+    assert '40 sent' in text and '80 sent' in text and 'largest gap' in text
+
+
 def test_debug_servo_hold_and_lidar_share_one_registered_connection(bot, capsys):
-    args = parse('--debug servo continuous speed S0 100 --seconds .1', bot, token='Q7z!9')
+    args = parse('--debug-wire servo continuous speed S0 100 --seconds .1', bot, token='Q7z!9')
     with bench(args) as client:
         client.execute(args)
         client.execute(parse('sensor lidar watch --seconds .06', bot))
@@ -42,7 +69,7 @@ def test_debug_servo_hold_and_lidar_share_one_registered_connection(bot, capsys)
 ])
 def test_debug_streams_show_decoded_readings_and_diagnostics(bot, capsys, name, expected):
     bot.bump = True
-    with Robot(bot.address[0], 'test!', port=bot.address[1], debug=True) as robot:
+    with Robot(bot.address[0], 'test!', port=bot.address[1], debug='wire') as robot:
         robot.read_sensor(name, timeout=.2)
     trace = capsys.readouterr().err
     assert 'READ' in trace and expected in trace
@@ -51,7 +78,7 @@ def test_debug_streams_show_decoded_readings_and_diagnostics(bot, capsys, name, 
 
 def test_debug_query_and_http_show_bytes_and_decoded_values(bot, http_bot, capsys):
     port, state, calls = http_bot
-    with Robot(bot.address[0], 'test!', port=bot.address[1], http_port=port, debug=True) as robot:
+    with Robot(bot.address[0], 'test!', port=bot.address[1], http_port=port, debug='wire') as robot:
         robot.ping()
         robot.read_lidar()
         robot.sound_status()
@@ -71,7 +98,7 @@ def test_debug_explains_missing_lidar_diagnostics_without_accepting_bad_frames(b
         else:
             send(body, target)
     monkeypatch.setattr(bot, 'send', missing_trailer)
-    args = parse('--debug sensor lidar watch --seconds .06', bot)
+    args = parse('--debug-wire sensor lidar watch --seconds .06', bot)
     with bench(args) as client:
         with pytest.raises(TimeoutError, match='last rejected event:.*wire bytes=1034'):
             client.execute(args)
@@ -88,7 +115,7 @@ def test_debug_explains_missing_lidar_diagnostics_without_accepting_bad_frames(b
 ])
 def test_debug_explains_failed_commands(bot, capsys, failure, terms):
     getattr(bot, failure).add(0x22)
-    transport = K10Transport(*bot.address, timeout=.08, debug=True)
+    transport = K10Transport(*bot.address, timeout=.08, debug='wire')
     try:
         with pytest.raises((OSError, RuntimeError)):
             transport.request(b'\x22\x01\x02')
@@ -100,7 +127,7 @@ def test_debug_explains_failed_commands(bot, capsys, failure, terms):
 
 
 def test_debug_reports_duplicate_frames(bot, capsys):
-    transport = K10Transport(*bot.address, debug=True)
+    transport = K10Transport(*bot.address, debug='wire')
     try:
         packet = b'\xaf\0' + struct.pack('<Ihhh', 8, 1, 2, 3) + bytes(8)
         bot.sock.sendto(packet, transport.sock.getsockname())
@@ -115,7 +142,7 @@ def test_debug_reports_duplicate_frames(bot, capsys):
 
 def test_debug_redacts_registration_echo_and_wifi_before_queueing():
     stream = io.StringIO()
-    trace = DebugTrace(stream)
+    trace = DebugTrace(stream, wire=True)
     for action in (0x41, 0x47, 0x48):
         trace('RX', packet=bytes([action]) + b'Q7z!9')
     trace.close()
@@ -133,7 +160,7 @@ def test_blocked_trace_never_blocks_heartbeats_or_cleanup(bot, monkeypatch):
             return super().write(text)
     stream = SlowOutput()
     monkeypatch.setattr('sys.stderr', stream)
-    robot = Robot(bot.address[0], 'test!', port=bot.address[1], debug=True)
+    robot = Robot(bot.address[0], 'test!', port=bot.address[1], debug='wire')
     trace = None
     try:
         robot.connect()
@@ -162,7 +189,7 @@ def test_broken_trace_output_does_not_break_cleanup(bot, monkeypatch):
         def write(self, text):
             raise BrokenPipeError('closed trace pipe')
     monkeypatch.setattr('sys.stderr', BrokenOutput())
-    with Robot(bot.address[0], 'test!', port=bot.address[1], debug=True) as robot:
+    with Robot(bot.address[0], 'test!', port=bot.address[1], debug='wire') as robot:
         robot.ping()
     assert not robot.cleanup_errors and bot.frames()[-1] == b'\x42'
 
@@ -176,7 +203,7 @@ def test_debug_off_has_no_trace_thread_or_output(bot, capsys):
 
 def test_debug_dry_run_is_offline_and_hides_token(monkeypatch, capsys):
     monkeypatch.setattr(socket, 'socket', lambda *a, **k:pytest.fail('Dry run opened a socket'))
-    args = parse('--debug servo continuous speed S0 100 --seconds 10', dry=True, token='Q7z!9')
+    args = parse('--debug-wire servo continuous speed S0 100 --seconds 10', dry=True, token='Q7z!9')
     hw.run(args)
     captured = capsys.readouterr()
     assert not captured.err and 'Q7z!9' not in captured.out

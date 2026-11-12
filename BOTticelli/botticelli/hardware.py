@@ -344,7 +344,8 @@ def add_parser(commands):
     parser.connection = parser
     parser.add_argument('--host',help='bot IP or hostname (required for live commands)')
     parser.add_argument('--token', type=tft_token, metavar='TOKEN', help='five-character TFT token; omit for a hidden prompt')
-    parser.add_argument('--debug', action='store_true', help='trace packets, heartbeats, readings and cleanup to stderr; redact tokens')
+    parser.add_argument('--debug', action='store_true', help='readable command trace and heartbeat summaries on stderr')
+    parser.add_argument('--debug-wire', dest='debug', action='store_const', const='wire', help='full packet bytes and all incoming traffic; redact tokens')
     parser.add_argument('--port', type=integer_between(1,65535),default=24642, help='K10 UDP port')
     parser.add_argument('--http-port', type=integer_between(1,65535),default=80, help='HTTP port for sound operations')
     parser.add_argument('--timeout', type=float, default=1.0, help='UDP reply timeout seconds (0.05..2); independent of --seconds and heartbeat timing')

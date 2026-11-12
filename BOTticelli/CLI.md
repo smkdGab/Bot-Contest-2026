@@ -71,9 +71,12 @@ See [hardware setup and cleanup](HARDWARE.md) before motion.
 Reply timeout, motion duration (`--seconds`) and the 25 ms heartbeat are separate.
 Timeouts include UDP receive/ignored-packet counts; timed-out motion is never retried.
 
-Use `--debug` before the component (or on `drive --backend real`) to trace every
-UDP send/receive, heartbeat gap, ACK/status, decoded reading and cleanup step.
-HTTP operations include request/response bytes. Times are elapsed seconds;
+Use `--debug` before the component (or on `drive --backend real`) for readable
+commands, acknowledgments, hold/cleanup steps and a heartbeat summary every second.
+Only requested sensor streams show readings/errors; unsolicited sensor traffic
+is counted at exit. Use `--debug-wire` instead for every packet's full bytes,
+every heartbeat and all background sensor traffic, including rejected frames.
+HTTP operations include request/response bytes in wire mode. Times are elapsed seconds;
 `rx_seq` and `server_ms` are the bot's packet counter and clock from UDP diagnostics.
 `DROP` explains rejected packets; `WATCHDOG` explains an automatic stop.
 Tokens and Wi-Fi command contents are redacted. Capture stderr to keep the tables readable:
