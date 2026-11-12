@@ -71,7 +71,7 @@ See [hardware setup and cleanup](HARDWARE.md) before motion.
 Reply timeout, motion duration (`--seconds`) and the 25 ms heartbeat are separate.
 Timeouts include UDP receive/ignored-packet counts; timed-out motion is never retried.
 
-Use `--debug` before the component (or on `drive --backend real`) for readable
+Use `--debug` anywhere in the command, including at the end, for readable
 commands, acknowledgments, hold/cleanup steps and a heartbeat summary every second.
 Only requested sensor streams show readings/errors; unsolicited sensor traffic
 is counted at exit. Use `--debug-wire` instead for every packet's full bytes,
@@ -88,6 +88,8 @@ python -m botticelli hardware --host HOST --debug sensor lidar watch --seconds S
 
 Debug watches print snapshots. Trace output uses a bounded background queue;
 slow output drops trace lines with a warning and never waits in the heartbeat sender.
+`--debug-wire` also works anywhere. In the shell, either flag enables tracing
+for the rest of the session.
 
 ## Hardware commands
 

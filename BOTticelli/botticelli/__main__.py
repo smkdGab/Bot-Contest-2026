@@ -190,8 +190,6 @@ def build_parser():
     control = command(commands, 'drive', 'Drive with a gamepad: hold A to enable, release A to stop. Real mode uses the TFT token.')
     control.add_argument("--backend", choices=("sim", "real"), default='sim', help='simulation or K10 hardware')
     control.add_argument('--token', type=tft_token, metavar='TOKEN', help='five-character TFT token for real mode; omit for a hidden prompt')
-    control.add_argument('--debug', action='store_true', help='readable live K10 command trace on stderr')
-    control.add_argument('--debug-wire', dest='debug', action='store_const', const='wire', help='full K10 packet trace; redact tokens')
     control.add_argument("--config", default=default_config, help='vehicle and hardware configuration YAML')
     control.add_argument("--record", metavar="FILE", help='create a new JSONL recording; existing files are not overwritten')
     control.add_argument("--headless", action="store_true", help='offline simulation without a window; requires --seconds')

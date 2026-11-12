@@ -111,7 +111,7 @@ def test_shell_help_uses_shell_syntax_without_connection_flags():
     parser = Parser(prog='k10')
     add_components(parser, shell=False)
     args = parser.parse_args(['servo', 'continuous', 'speed', 's0', '100', '--seconds', '10'])
-    assert args.example == 'servo continuous speed CHANNEL PERCENT [--seconds SECONDS]'
+    assert args.example == 'servo continuous speed CHANNEL PERCENT [--seconds SECONDS] [--debug] [--debug-wire]'
     assert '--host' not in args.example
 
 
@@ -150,6 +150,23 @@ def test_validation_error_names_the_servo_value_and_limits(monkeypatch, capsys):
 
 def test_drive_defaults_to_offline_simulation():
     assert build_parser().parse_args(['drive']).backend == 'sim'
+
+
+@pytest.mark.parametrize('flag,mode', [('--debug', True), ('--debug-wire', 'wire')])
+@pytest.mark.parametrize('position', [0, 1, 2, 3, 4, 5, 6, 8])
+def test_debug_flags_work_at_every_command_level(flag, mode, position):
+    words = ['hardware', 'servo', 'positional', 'angle', 'S1', '270', '--seconds', '5']
+    words.insert(position, flag)
+    args = build_parser().parse_args(words)
+    assert args.debug == mode and args.seconds == 5 and args.value == 270
+
+
+def test_debug_defaults_and_shell_parsing():
+    from botticelli.hardware import Parser, add_components
+    assert build_parser().parse_args(['hardware', 'ping']).debug is False
+    parser = Parser(prog='k10')
+    add_components(parser, shell=False)
+    assert parser.parse_args(['servo', 'positional', 'angle', 'S1', '270', '--debug']).debug is True
 
 
 def test_help_with_a_supplied_token_never_shows_its_value(capsys):

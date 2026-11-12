@@ -40,6 +40,18 @@ def test_readable_heartbeat_is_summarized_without_losing_wire_mode():
     assert '40 sent' in text and '80 sent' in text and 'largest gap' in text
 
 
+def test_shell_command_can_enable_debug_in_existing_session(bot, capsys):
+    with bench(parse('ping', bot)) as client:
+        client.execute(parse('ping', bot))
+        assert client.transport.trace is None
+        client.execute(parse('name --debug', bot))
+        assert client.transport.trace is not None
+        client.execute(parse('ping', bot))
+    trace = capsys.readouterr().err
+    assert 'COMMAND' in trace and 'name' in trace and 'CLOSE' in trace
+    assert sum(p[0] == 0x41 for p in bot.frames()) == 1
+
+
 def test_debug_servo_hold_and_lidar_share_one_registered_connection(bot, capsys):
     args = parse('--debug-wire servo continuous speed S0 100 --seconds .1', bot, token='Q7z!9')
     with bench(args) as client:

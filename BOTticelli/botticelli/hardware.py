@@ -15,7 +15,7 @@ from textwrap import fill
 
 from .primitives import Robot, STREAMS, ALGORITHMS, SCREENS, servo_limits, filename, wav_bytes
 from .primitives import private_token, termination_cleanup
-from .protocol import STATUS
+from .protocol import STATUS, DebugTrace
 
 
 SENSOR_NAMES = {
@@ -53,6 +53,12 @@ class Parser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
         self._positionals.title = 'ARGUMENTS'
         self._optionals.title = 'OPTIONS'
+        if parent is None:
+            self.set_defaults(debug=False)
+        self.add_argument('--debug', action='store_true', default=argparse.SUPPRESS,
+                          help='readable command trace on stderr; accepted anywhere')
+        self.add_argument('--debug-wire', dest='debug', action='store_const', const='wire',
+                          default=argparse.SUPPRESS, help='full packet trace; accepted anywhere; redact tokens')
 
     def add_argument(self, *args, **kwargs):
         action = super().add_argument(*args, **kwargs)
@@ -87,6 +93,7 @@ class Parser(argparse.ArgumentParser):
         prog = self.prog.removeprefix('k10').lstrip() if self.prog == 'k10' or self.prog.startswith('k10 ') else self.prog
         if self.connection is not None and self.connection is not self:
             prog = prog.replace(self.connection.prog, self.connection.prog + ' [CONNECTION OPTIONS]', 1)
+        options.sort(key=lambda option: '--debug' in option)
         return ' '.join(filter(None, [prog, *operands, *options, *subcommand]))
 
     def format_usage(self):
@@ -111,7 +118,7 @@ class Parser(argparse.ArgumentParser):
             formatter.end_section()
         if self.connection is not None and self.connection is not self:
             formatter.start_section('CONNECTION OPTIONS (before the component command)')
-            formatter.add_arguments(a for a in self.connection._optionals._group_actions if a.dest != 'help')
+            formatter.add_arguments(a for a in self.connection._optionals._group_actions if a.dest not in ('help', 'debug'))
             formatter.end_section()
         for action in self._actions:
             if isinstance(action, argparse._SubParsersAction):
@@ -344,8 +351,6 @@ def add_parser(commands):
     parser.connection = parser
     parser.add_argument('--host',help='bot IP or hostname (required for live commands)')
     parser.add_argument('--token', type=tft_token, metavar='TOKEN', help='five-character TFT token; omit for a hidden prompt')
-    parser.add_argument('--debug', action='store_true', help='readable command trace and heartbeat summaries on stderr')
-    parser.add_argument('--debug-wire', dest='debug', action='store_const', const='wire', help='full packet bytes and all incoming traffic; redact tokens')
     parser.add_argument('--port', type=integer_between(1,65535),default=24642, help='K10 UDP port')
     parser.add_argument('--http-port', type=integer_between(1,65535),default=80, help='HTTP port for sound operations')
     parser.add_argument('--timeout', type=float, default=1.0, help='UDP reply timeout seconds (0.05..2); independent of --seconds and heartbeat timing')
@@ -411,6 +416,8 @@ class Bench(Robot):
 
     def execute(self, args):
         validate(args)
+        if getattr(args, 'debug', False):
+            self.debug = args.debug
         c, a = args.component, getattr(args, 'action', None)
         label = ' '.join(filter(None, (c, getattr(args, 'family', ''), getattr(args, 'device', ''), getattr(args, 'view', ''),
             'board' if getattr(args, 'board', False) else '', a)))
@@ -423,6 +430,10 @@ class Bench(Robot):
                 cleanup='stop propulsion; home selected positional servos; disable streams; unregister'))
             return
         self.connect()
+        if self.debug:
+            if self.transport.trace is None:
+                self.transport.trace = DebugTrace(wire=self.debug == 'wire')
+            self.transport.trace.wire = self.debug == 'wire'
         self.transport.log('COMMAND', label)
         duration = getattr(args, 'seconds', 0) if c in ('servo', 'dc-motor') else 0
         motion_started = None
