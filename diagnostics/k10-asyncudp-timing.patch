@@ -1,0 +1,83 @@
+--- a/libraries/AsyncUDP/src/AsyncUDP.cpp
++++ b/libraries/AsyncUDP/src/AsyncUDP.cpp
+@@ -121,6 +121,10 @@
+         const ip_addr_t *addr;
+         uint16_t port;
+         struct netif * netif;
++        bool heartbeat;
++        uint32_t receivedMs;
++        uint32_t receiveGapMs;
++        uint32_t enqueueMs;
+ } lwip_event_packet_t;
+ 
+ static xQueueHandle _udp_queue;
+@@ -134,7 +138,15 @@
+                 free((void*)(e));
+                 continue;
+             }
++            const uint32_t dequeuedMs = e->heartbeat ? millis() : 0;
+             AsyncUDP::_s_recv(e->arg, e->pcb, e->pb, e->addr, e->port, e->netif);
++            if(e->heartbeat && (e->receiveGapMs >= 40 ||
++                                dequeuedMs - e->enqueueMs >= 10 ||
++                                e->enqueueMs - e->receivedMs >= 5)){
++                log_w("K10 UDP heartbeat raw=%lu previous_gap=%lu enqueue=%lu dequeue=%lu",
++                      (unsigned long)e->receivedMs, (unsigned long)e->receiveGapMs,
++                      (unsigned long)e->enqueueMs, (unsigned long)dequeuedMs);
++            }
+             free((void*)(e));
+         }
+     }
+@@ -158,7 +170,8 @@
+     return true;
+ }
+ 
+-static bool _udp_task_post(void *arg, udp_pcb *pcb, pbuf *pb, const ip_addr_t *addr, uint16_t port, struct netif *netif)
++static bool _udp_task_post(void *arg, udp_pcb *pcb, pbuf *pb, const ip_addr_t *addr, uint16_t port, struct netif *netif, bool heartbeat,
++                           uint32_t receivedMs, uint32_t receiveGapMs)
+ {
+     if(!_udp_task_handle || !_udp_queue){
+         return false;
+@@ -173,6 +186,10 @@
+     e->addr = addr;
+     e->port = port;
+     e->netif = netif;
++    e->heartbeat = heartbeat;
++    e->receivedMs = receivedMs;
++    e->receiveGapMs = receiveGapMs;
++    e->enqueueMs = heartbeat ? millis() : 0;
+     if (xQueueSend(_udp_queue, &e, portMAX_DELAY) != pdPASS) {
+         free((void*)(e));
+         return false;
+@@ -182,18 +199,30 @@
+ 
+ static void _udp_recv(void *arg, udp_pcb *pcb, pbuf *pb, const ip_addr_t *addr, uint16_t port)
+ {
++    static uint32_t previousHeartbeatMs;
++    static bool seenHeartbeat;
++    const bool heartbeat = pcb->local_port == 24642 && pb && pb->len == 1 &&
++                           pb->tot_len == 1 && pbuf_get_at(pb, 0) == 0x43;
++    const uint32_t receivedMs = heartbeat ? millis() : 0;
++    const uint32_t receiveGapMs = heartbeat && seenHeartbeat
++                                  ? receivedMs - previousHeartbeatMs : 0;
++    if(heartbeat){
++        previousHeartbeatMs = receivedMs;
++        seenHeartbeat = true;
++    }
+     while(pb != NULL) {
+         pbuf * this_pb = pb;
+         pb = pb->next;
+         this_pb->next = NULL;
+-        if(!_udp_task_post(arg, pcb, this_pb, addr, port, ip_current_input_netif())){
++        if(!_udp_task_post(arg, pcb, this_pb, addr, port, ip_current_input_netif(),
++                           heartbeat, receivedMs, receiveGapMs)){
+             pbuf_free(this_pb);
+         }
+     }
+ }
+ /*
+ static bool _udp_task_stop(){
+-    if(!_udp_task_post(NULL, NULL, NULL, NULL, 0, NULL)){
++    if(!_udp_task_post(NULL, NULL, NULL, NULL, 0, NULL, false, 0, 0)){
+         return false;
+     }
+     while(_udp_task_handle){

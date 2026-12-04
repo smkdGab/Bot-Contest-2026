@@ -1,0 +1,39 @@
+diff --git a/src/services/AmakerBotService.cpp b/src/services/AmakerBotService.cpp
+--- a/src/services/AmakerBotService.cpp
++++ b/src/services/AmakerBotService.cpp
+@@ -10,6 +10,7 @@
+ #include "services/AmakerBotService.h"
+ #include "FlashStringHelper.h"
+ #include <Arduino.h>          // millis(), esp_random()
++#include <cstdio>
+ #include <LittleFS.h>         // listScripts / getScript / saveScript / deleteScript
+ #include <esp_efuse.h>        // esp_efuse_mac_get_default()
+ 
+@@ -418,16 +419,25 @@
+     if (getMasterIP().empty() || !heartbeat_active_)
+         return;
+ 
+-    const unsigned long elapsed = millis() - getMasterLastSeen();
++    const unsigned long last_seen = getMasterLastSeen();
++    const unsigned long now = millis();
++    const unsigned long elapsed = now - last_seen;
+ 
+     if (elapsed > AmakerBotConsts::HEARTBEAT_TIMEOUT_MS)
+     {
+         if (!heartbeat_timed_out_)
+         {
+             heartbeat_timed_out_ = true;
+-            debugLogger->error(FPSTR(AmakerBotConsts::msg_hb_timeout));
+             if (heartbeat_timeout_cb_)
+                 heartbeat_timeout_cb_();
++            if (debugLogger)
++            {
++                char message[128];
++                std::snprintf(message, sizeof(message),
++                              "AmakerBot: heartbeat timeout now_ms=%lu last_seen_ms=%lu elapsed_ms=%lu",
++                              now, last_seen, elapsed);
++                debugLogger->error(message);
++            }
+         }
+     }
+     else if (heartbeat_timed_out_)

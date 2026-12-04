@@ -1,0 +1,13 @@
+{"enqueue_ms": 66211, "dequeue_ms": 66212, "queue_wait_ms": 1, "previous_enqueue_ms": 50410, "host_ns": 1796030826876342055}
+{"enqueue_ms": 68732, "dequeue_ms": 68732, "queue_wait_ms": 0, "previous_enqueue_ms": 68687, "host_ns": 1796030829397273241}
+{"enqueue_ms": 70139, "dequeue_ms": 70139, "queue_wait_ms": 0, "previous_enqueue_ms": 70087, "host_ns": 1796030830803862701}
+{"enqueue_ms": 74737, "dequeue_ms": 74737, "queue_wait_ms": 0, "previous_enqueue_ms": 74692, "host_ns": 1796030835404823427}
+{"enqueue_ms": 78472, "dequeue_ms": 78472, "queue_wait_ms": 0, "previous_enqueue_ms": 78212, "host_ns": 1796030839136490961}
+{"enqueue_ms": 79699, "dequeue_ms": 79699, "queue_wait_ms": 0, "previous_enqueue_ms": 79648, "host_ns": 1796030840369265759}
+{"enqueue_ms": 80395, "dequeue_ms": 80395, "queue_wait_ms": 0, "previous_enqueue_ms": 80348, "host_ns": 1796030841059904138}
+{"enqueue_ms": 81268, "dequeue_ms": 81268, "queue_wait_ms": 0, "previous_enqueue_ms": 81221, "host_ns": 1796030841932501976}
+{"enqueue_ms": 85316, "dequeue_ms": 85316, "queue_wait_ms": 0, "previous_enqueue_ms": 85272, "host_ns": 1796030845981138250}
+{"enqueue_ms": 89339, "dequeue_ms": 89339, "queue_wait_ms": 0, "previous_enqueue_ms": 89297, "host_ns": 1796030850003777532}
+{"enqueue_ms": 93645, "dequeue_ms": 93645, "queue_wait_ms": 0, "previous_enqueue_ms": 90471, "host_ns": 1796030854309787288}
+{"enqueue_ms": 94668, "dequeue_ms": 94668, "queue_wait_ms": 0, "previous_enqueue_ms": 94570, "host_ns": 1796030855334818032}
+{"enqueue_ms": 96637, "dequeue_ms": 96637, "queue_wait_ms": 0, "previous_enqueue_ms": 96595, "host_ns": 1796030857302002936}

@@ -1,0 +1,24 @@
+{
+  "run_ack_ms": 74942,
+  "pause_until_cleanup_ms": 365.691355,
+  "zero_ack_ms": 76107,
+  "events": [
+    {
+      "k10_ms": 75943,
+      "message": "AmakerBot: heartbeat timeout"
+    },
+    {
+      "k10_ms": 75947,
+      "message": "MotorServoService: all motors stopped"
+    },
+    {
+      "k10_ms": 76118,
+      "message": "MotorServoService: all motors stopped"
+    },
+    {
+      "k10_ms": 76134,
+      "message": "MotorServoService: all motors stopped"
+    }
+  ],
+  "errors": []
+}

@@ -1,0 +1,5 @@
+router-and-k10-icmp-repeat
+watchdog 94621 gap 51 ingresso 94669 coda ingresso 94668 coda uscita 94668 attesa in coda 0
+router-and-k10-icmp
+watchdog 79700 gap 51 ingresso 79699 coda ingresso 79699 coda uscita 79699 attesa in coda 0
+without-icmp

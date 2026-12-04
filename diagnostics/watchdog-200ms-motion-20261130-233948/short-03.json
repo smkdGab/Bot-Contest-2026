@@ -1,0 +1,19 @@
+{
+  "stage": "short",
+  "number": 3,
+  "seconds": 10,
+  "acknowledged_hold_s": 10.004,
+  "watchdog": [],
+  "events": [
+    {
+      "k10_ms": 108740,
+      "message": "MotorServoService: all motors stopped"
+    },
+    {
+      "k10_ms": 108750,
+      "message": "MotorServoService: all motors stopped"
+    }
+  ],
+  "log_gaps": [],
+  "error": null
+}

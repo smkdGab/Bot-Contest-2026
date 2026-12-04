@@ -1,0 +1,3 @@
+Capture directory: diagnostics/watchdog-transport-20261130-233438
+quiet-60s-1 sent 2401 watchdogs 0 kernel kinds [0, 1] UDP ingress lines 0 capture gaps [] errors {'background_udp': 1749} ICMP samples {}
+Paired events: []

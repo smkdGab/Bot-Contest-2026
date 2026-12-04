@@ -1,0 +1,19 @@
+phase,round,interval_ms,event,k10_uptime_ms,ms_since_registration_reconstructed,registration_uptime_ms_reconstructed,unregister_log_uptime_ms,source
+10s,3,6,heartbeat timeout,715567,710,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,715966,1109,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,716176,1319,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,716382,1525,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,716586,1729,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,716793,1936,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,716998,2141,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,717201,2344,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,717412,2555,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,717616,2759,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,717820,2963,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,718025,3168,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,718234,3377,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,718440,3583,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,718648,3791,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,718848,3991,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,719056,4199,714857,724909,K10 debug
+10s,3,6,heartbeat timeout,719261,4404,714857,724909,K10 debug

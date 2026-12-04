@@ -1,0 +1,4 @@
+quiet-60s
+watchdog 150049 gap 51 ingresso 150049 coda ingresso 150049 coda uscita 150049 attesa in coda 0
+watchdog 156898 gap 51 ingresso 156899 coda ingresso 156898 coda uscita 156898 attesa in coda 0
+watchdog 175425 gap 51 ingresso 175468 coda ingresso 175468 coda uscita 175468 attesa in coda 0

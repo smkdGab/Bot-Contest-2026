@@ -1,0 +1,6 @@
+Capture directory: diagnostics/watchdog-transport-20261130-225501
+quiet-60s-1 sent 2401 watchdogs 3 kernel kinds [0, 1] UDP ingress lines 9 capture gaps [] errors {'background_udp': 1746} ICMP samples {}
+Paired events: [{'watchdog_ms': 363503, 'last_seen_ms': 363452, 'elapsed_ms': 51, 'entry_ms': 363504, 'updated_ms': 363504, 'exit_ms': 363504, 'stage': 'before callback'}, {'watchdog_ms': 372204, 'last_seen_ms': 372153, 'elapsed_ms': 51, 'entry_ms': 372207, 'updated_ms': 372208, 'exit_ms': 372208, 'stage': 'before callback'}, {'watchdog_ms': 416480, 'last_seen_ms': 416429, 'elapsed_ms': 51, 'entry_ms': 416485, 'updated_ms': 416485, 'exit_ms': 416485, 'stage': 'before callback'}]
+quiet-60s-2 sent 2401 watchdogs 3 kernel kinds [0, 1] UDP ingress lines 8 capture gaps [] errors {'background_udp': 1749} ICMP samples {}
+Paired events: [{'watchdog_ms': 455380, 'last_seen_ms': 455329, 'elapsed_ms': 51, 'entry_ms': 455383, 'updated_ms': 455383, 'exit_ms': 455383, 'stage': 'before callback'}, {'watchdog_ms': 461281, 'last_seen_ms': 461230, 'elapsed_ms': 51, 'entry_ms': 461286, 'updated_ms': 461287, 'exit_ms': 461287, 'stage': 'before callback'}, {'watchdog_ms': 472831, 'last_seen_ms': 472780, 'elapsed_ms': 51, 'entry_ms': 472831, 'updated_ms': 472831, 'exit_ms': 472831, 'stage': 'before callback'}]
+Misure seriali: 4820

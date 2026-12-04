@@ -1,0 +1,17 @@
+{"enqueue_ms": 1156860, "dequeue_ms": 1156860, "queue_wait_ms": 0, "previous_enqueue_ms": 468909, "host_ns": 1796073601510238610}
+{"enqueue_ms": 1159075, "dequeue_ms": 1159075, "queue_wait_ms": 0, "previous_enqueue_ms": 1159035, "host_ns": 1796073603724792798}
+{"enqueue_ms": 1167156, "dequeue_ms": 1167156, "queue_wait_ms": 0, "previous_enqueue_ms": 1167111, "host_ns": 1796073611805599402}
+{"enqueue_ms": 1180877, "dequeue_ms": 1180877, "queue_wait_ms": 0, "previous_enqueue_ms": 1180835, "host_ns": 1796073625526641989}
+{"enqueue_ms": 1217108, "dequeue_ms": 1217108, "queue_wait_ms": 0, "previous_enqueue_ms": 1216860, "host_ns": 1796073661757964427}
+{"enqueue_ms": 1222853, "dequeue_ms": 1222853, "queue_wait_ms": 0, "previous_enqueue_ms": 1222783, "host_ns": 1796073667502166815}
+{"enqueue_ms": 1223848, "dequeue_ms": 1223848, "queue_wait_ms": 0, "previous_enqueue_ms": 1223808, "host_ns": 1796073668497414488}
+{"enqueue_ms": 1226675, "dequeue_ms": 1226675, "queue_wait_ms": 0, "previous_enqueue_ms": 1226634, "host_ns": 1796073671324997382}
+{"enqueue_ms": 1227026, "dequeue_ms": 1227026, "queue_wait_ms": 0, "previous_enqueue_ms": 1226983, "host_ns": 1796073671676126114}
+{"enqueue_ms": 1233177, "dequeue_ms": 1233177, "queue_wait_ms": 0, "previous_enqueue_ms": 1233135, "host_ns": 1796073677827215098}
+{"enqueue_ms": 1234051, "dequeue_ms": 1234051, "queue_wait_ms": 0, "previous_enqueue_ms": 1234009, "host_ns": 1796073678700758613}
+{"enqueue_ms": 1234298, "dequeue_ms": 1234298, "queue_wait_ms": 0, "previous_enqueue_ms": 1234258, "host_ns": 1796073678947428123}
+{"enqueue_ms": 1240755, "dequeue_ms": 1240755, "queue_wait_ms": 0, "previous_enqueue_ms": 1240714, "host_ns": 1796073685404279134}
+{"enqueue_ms": 1241806, "dequeue_ms": 1241806, "queue_wait_ms": 0, "previous_enqueue_ms": 1241759, "host_ns": 1796073686455450495}
+{"enqueue_ms": 1260181, "dequeue_ms": 1260181, "queue_wait_ms": 0, "previous_enqueue_ms": 1260133, "host_ns": 1796073704830915320}
+{"enqueue_ms": 1260276, "dequeue_ms": 1260276, "queue_wait_ms": 0, "previous_enqueue_ms": 1260233, "host_ns": 1796073704925859724}
+{"enqueue_ms": 1270003, "dequeue_ms": 1270003, "queue_wait_ms": 0, "previous_enqueue_ms": 1269959, "host_ns": 1796073714653034707}

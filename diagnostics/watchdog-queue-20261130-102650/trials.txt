@@ -1,0 +1,8 @@
+Capture directory: diagnostics/watchdog-transport-20261130-102706
+without-icmp sent 481 watchdogs 0 kernel kinds [1] UDP ingress lines 4 capture gaps [] errors {'background_udp': 351} ICMP samples {}
+Paired events: []
+router-and-k10-icmp sent 481 watchdogs 1 kernel kinds [1] UDP ingress lines 6 capture gaps [] errors {'background_udp': 351} ICMP samples {'router': 295, 'k10': 295}
+Paired events: [{'watchdog_ms': 79700, 'last_seen_ms': 79649, 'elapsed_ms': 51, 'entry_ms': 79699, 'updated_ms': 79702, 'exit_ms': 79702, 'stage': 'inside callback'}]
+router-and-k10-icmp-repeat sent 481 watchdogs 1 kernel kinds [1] UDP ingress lines 3 capture gaps [] errors {'background_udp': 348} ICMP samples {'router': 295, 'k10': 295}
+Paired events: [{'watchdog_ms': 94621, 'last_seen_ms': 94570, 'elapsed_ms': 51, 'entry_ms': 94669, 'updated_ms': 94670, 'exit_ms': 94670, 'stage': 'before callback'}]
+Misure seriali: 13

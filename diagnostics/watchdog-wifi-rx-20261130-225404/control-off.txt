@@ -1,0 +1,6 @@
+K10 online. Uptime: 338785
+Unregister ACK: (11, 339390)
+338889 AmakerBot: udp hb entry_ms=338889 previous_seen_ms=0 exit_ms=338889 updated_seen_ms=338889
+339230 AmakerBot: udp hb entry_ms=339230 previous_seen_ms=339064 exit_ms=339230 updated_seen_ms=339230
+339237 AmakerBot: heartbeat timeout now_ms=339115 last_seen_ms=339064 elapsed_ms=51
+Misure seriali: 10

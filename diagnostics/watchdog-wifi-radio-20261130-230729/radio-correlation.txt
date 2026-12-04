@@ -1,0 +1,3 @@
+quiet-60s-1 driver lines 2401 valid radio values 2400 sends 2401
+quiet-60s-2 driver lines 2401 valid radio values 2401 sends 2401
+decision 167829 driver brackets 167778 167835 radio gap ms 57.052 driver gap ms 57 relative change ms -0.052

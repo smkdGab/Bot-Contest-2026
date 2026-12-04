@@ -1,0 +1,8 @@
+quiet-60s-1 driver RX lines 2401 host sends 2401
+watchdog 363503 last seen 363452 gap 51 driver within window [363503] driver around window [363452, 363503, 363504, 363527, 363558]
+watchdog 372204 last seen 372153 gap 51 driver within window [] driver around window [372152, 372207, 372207, 372229, 372251, 372277]
+watchdog 416480 last seen 416429 gap 51 driver within window [] driver around window [416428, 416484, 416484, 416501, 416527, 416553]
+quiet-60s-2 driver RX lines 2401 host sends 2401
+watchdog 455380 last seen 455329 gap 51 driver within window [] driver around window [455329, 455383, 455391, 455404, 455429, 455455]
+watchdog 461281 last seen 461230 gap 51 driver within window [] driver around window [461229, 461286, 461295, 461304, 461329, 461354]
+watchdog 472831 last seen 472780 gap 51 driver within window [472830, 472830] driver around window [472779, 472830, 472830, 472857, 472879, 472904]

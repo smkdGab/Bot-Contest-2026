@@ -1,0 +1,4 @@
+Capture directory: diagnostics/watchdog-transport-20261130-102811
+quiet-60s sent 2401 watchdogs 3 kernel kinds [1] UDP ingress lines 12 capture gaps [] errors {'background_udp': 1746} ICMP samples {}
+Paired events: [{'watchdog_ms': 150049, 'last_seen_ms': 149998, 'elapsed_ms': 51, 'entry_ms': 150049, 'updated_ms': 150049, 'exit_ms': 150049, 'stage': 'before callback'}, {'watchdog_ms': 156898, 'last_seen_ms': 156847, 'elapsed_ms': 51, 'entry_ms': 156899, 'updated_ms': 156899, 'exit_ms': 156899, 'stage': 'before callback'}, {'watchdog_ms': 175425, 'last_seen_ms': 175374, 'elapsed_ms': 51, 'entry_ms': 175468, 'updated_ms': 175469, 'exit_ms': 175469, 'stage': 'before callback'}]
+Misure seriali: 13

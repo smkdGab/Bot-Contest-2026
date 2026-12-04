@@ -1,0 +1,13 @@
+diff --git a/src/services/AmakerBotService.cpp b/src/services/AmakerBotService.cpp
+--- a/src/services/AmakerBotService.cpp
++++ b/src/services/AmakerBotService.cpp
+@@ -418,7 +418,8 @@ void AmakerBotService::checkHeartbeatTimeout()
+     if (getMasterIP().empty() || !heartbeat_active_)
+         return;
+ 
+-    const unsigned long elapsed = millis() - getMasterLastSeen();
++    const unsigned long last_seen = getMasterLastSeen();
++    const unsigned long elapsed = millis() - last_seen;
+ 
+     if (elapsed > AmakerBotConsts::HEARTBEAT_TIMEOUT_MS)
+     {
