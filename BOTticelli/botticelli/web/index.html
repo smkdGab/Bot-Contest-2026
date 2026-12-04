@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOTticelli · Sensors</title><link rel="stylesheet" href="/style.css">
+<script defer src="/plotly.js"></script><script defer src="/app.js"></script><script defer src="/instruments.js"></script><script defer src="/lidar.js"></script><script defer src="/lidar-thermal.js"></script><script defer src="/lidar-compare.js"></script><script defer src="/lidar-history.js"></script><script defer src="/lidar-objects.js"></script><script defer src="/lidar-arena.js"></script><script defer src="/lidar-info.js"></script><script defer src="/device.js"></script></head>
+<body><header><div><h1>BOTticelli <span>// SENSOR DESK</span></h1></div>
+<div class="header-status"><div id="battery-indicator" class="battery-indicator" role="status" aria-label="Battery unavailable"><span class="battery-shell" aria-hidden="true"><span id="battery-fill"></span></span><span id="battery-percent">—</span><span id="battery-source" hidden>recorded</span></div><button id="connection-indicator" class="status-icon" type="button" title="Connection waiting" aria-label="Connection waiting"><span aria-hidden="true">●</span><span id="connection-state" class="sr-only">Connecting to local dashboard…</span></button></div></header>
+<nav aria-label="Session controls"><span id="mode">LIVE SESSION</span>
+<button id="record">Record</button><button id="overview">Overview</button><label id="camera-control"><input id="camera-enabled" type="checkbox" disabled> Camera capture</label>
+<span id="record-status" role="status"></span><span id="control-error" role="alert"></span></nav>
+<aside id="session-notice" role="alert" hidden><strong id="session-notice-title"></strong><span id="session-notice-reason"></span><span id="session-notice-help"></span></aside>
+<aside id="feed-notice" role="alert" hidden></aside>
+<section id="replay-controls" hidden aria-label="Replay controls"><button id="play">Play</button>
+<input id="seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="Replay position">
+<output id="replay-time">0 s</output><label>Speed <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<span id="completeness"></span></section>
+<p id="replay-caption" hidden></p>
+<nav id="workspace-tabs" role="tablist" aria-label="Dashboard views"><button id="tab-sensors" role="tab" aria-selected="true" aria-controls="sensors-view" data-view="sensors">Sensors</button><button id="tab-lidar" role="tab" aria-selected="false" aria-controls="lidar-view" tabindex="-1" data-view="lidar">LiDAR</button><button id="tab-servos" role="tab" aria-selected="false" aria-controls="servos-view" tabindex="-1" data-view="servos">Servos</button><button id="tab-drive" role="tab" aria-selected="false" aria-controls="drive-view" tabindex="-1" data-view="drive">Drive</button><button id="tab-device" role="tab" aria-selected="false" aria-controls="device-view" tabindex="-1" data-view="device">Device</button><button id="tab-logs" role="tab" aria-selected="false" aria-controls="logs-view" tabindex="-1" data-view="logs">Logs</button><button id="tab-connection" role="tab" aria-selected="false" aria-controls="connection-view" tabindex="-1" data-view="connection">Connection</button></nav>
+<div id="workspace"><section id="sensors-view" role="tabpanel" aria-labelledby="tab-sensors"><div id="lidar-overview">
+  <section class="lidar-card lidar-scan-card" id="lidar-raw-card" aria-labelledby="lidar-raw-title">
+    <div class="lidar-toolbar">
+      <h3 id="lidar-raw-title">LiDAR raw scan <span>64 × 8</span></h3>
+      <label>Frames <select id="lidar-frame-source"><option value="latest">Latest</option><option value="matched">Matched pair</option></select></label>
+      <button id="lidar-freeze" type="button" disabled>Freeze scan</button>
+      <button id="lidar-open-profile" type="button">Range profile</button>
+      <button type="button" data-lidar-info="raw" aria-label="Info: raw scan controls">Info</button>
+    </div>
+    <div class="lidar-grids">
+      <figure>
+        <figcaption><b>Distance</b><span id="native-depth-status"></span><span id="lidar-status" class="badge">WAITING</span><button type="button" data-lidar-info="distance" aria-label="Info: distance grid">Info</button></figcaption>
+        <canvas id="native-depth" width="64" height="8" tabindex="0" aria-label="Raw distance grid, in millimeters"></canvas>
+        <div class="lidar-map-legend">
+          <label><span class="sr-only">Distance color scale</span><select id="distance-scale"><option value="original">0.3–1.9 m</option><option value="full">0.1–5 m</option></select></label>
+          <span class="ramp depth" aria-hidden="true"></span><span class="invalid-key">Black · invalid</span>
+        </div>
+      </figure>
+      <figure>
+        <figcaption><b>Return strength</b><span id="native-strength-status"></span><span id="intensity-status" class="badge">WAITING</span><button type="button" data-lidar-info="strength" aria-label="Info: return strength grid">Info</button></figcaption>
+        <canvas id="native-strength" width="64" height="8" tabindex="0" aria-label="Raw return strength grid"></canvas>
+        <div class="lidar-map-legend">
+          <label><select id="intensity-scale" aria-label="Return strength contrast"><option value="sensor">Fixed</option><option value="auto" selected>Auto contrast</option></select></label>
+          <span class="ramp strength" aria-hidden="true"></span><span id="intensity-limits"></span>
+        </div>
+      </figure>
+    </div>
+    <div class="lidar-readout"><div id="lidar-selection">Point to a cell or use the arrow keys. Click to pin.</div><button id="lidar-unpin" type="button" hidden>Unpin</button></div>
+    <p id="lidar-match"></p>
+  </section>
+</div><section id="quick-stats" aria-label="Sensor overview">
+<button data-lidar><span>RAW MIN RANGE</span><strong id="quick-distance">—</strong></button>
+<button data-panel="imu-panel"><span>ACCEL · mg</span><strong id="quick-imu">—</strong></button>
+<button data-panel="compass-panel"><span>HEADING</span><strong id="quick-heading">—</strong></button>
+<button data-panel="bump-panel"><span>IMPACTS</span><strong id="quick-impact">0</strong></button>
+<button data-panel="vision-panel"><span>VISION IDs</span><strong id="quick-vision">—</strong></button>
+<button data-lidar><span>VALID RANGES</span><strong id="quick-coverage">—</strong></button>
+</section><main id="panels">
+<details id="imu-panel"><summary><span>Acceleration <small>LIS2DW12</small></span><span id="imu-status" class="badge">WAITING</span></summary><p id="imu-summary" class="reading"></p><div class="panel-body"><canvas class="instrument" width="84" height="84" id="imu-vector" aria-label="Horizontal acceleration, 1 g radius"></canvas><div id="imu-plot" class="plot"></div><p id="imu-detail"></p></div></details>
+<details id="bump-panel"><summary><span>Impacts <small>LIS2DW12 events</small></span><span id="bump-status" class="badge">WAITING</span></summary><p id="bump-summary" class="reading"></p><div class="panel-body"><dl id="bump-detail" class="facts"></dl></div></details>
+<details id="compass-panel"><summary><span>Compass <small>BMM350</small></span><span id="compass-status" class="badge">WAITING</span></summary><p id="compass-summary" class="reading"></p><div class="panel-body"><canvas class="instrument" width="84" height="84" id="compass-needle" aria-label="Compass heading, north up"></canvas><div id="compass-plot" class="plot"></div><div id="field-plot" class="plot"></div><p id="compass-detail"></p></div></details>
+<details id="vision-panel" open><summary><span>HuskyLens <small>K210 · sensor pixel coordinates</small></span><span id="vision-status" class="badge">WAITING</span></summary><p id="vision-summary" class="reading"></p><div class="panel-body"><div class="vision-toolbar"><button id="vision-settings">Mode / light</button><span id="vision-ids">IDs: —</span><details class="tag-help"><summary>Tags?</summary><p>Choose Tag Recognition in Device or on the HuskyLens. Detected IDs appear here. The stream carries boxes and IDs, but does not identify the active algorithm.</p></details></div><p id="vision-empty" class="empty-state">Waiting for HuskyLens frames.</p><canvas id="vision-canvas" width="320" height="240" aria-label="HuskyLens detection boxes and arrows"></canvas><p id="vision-detail"></p><div id="vision-detections"></div></div></details>
+<details id="camera-panel"><summary><span>K10 camera <small>GC2145</small></span><span id="camera-status" class="badge">WAITING</span></summary><p id="camera-summary" class="reading"></p><div class="panel-body"><img id="camera-image" alt="Latest K10 camera snapshot" hidden><p id="camera-detail"></p></div></details>
+
+
+</main></section><section id="lidar-view" role="tabpanel" aria-labelledby="tab-lidar" hidden>
+  <header class="lidar-header">
+    <div><h2>LiDAR</h2><span id="lidar-summary">Waiting for distance frames</span></div>
+  </header>
+  <div id="lidar-detail-grid"></div>
+  <details id="lidar-arena" class="lidar-card" open hidden>
+    <summary>Arena preview · simulated geometry</summary>
+    <div class="arena-layout">
+      <canvas id="lidar-arena-map" width="360" height="360" aria-label="Top-down view of the square arena, both bots and the upper LiDAR rays"></canvas>
+      <div>
+        <div class="lidar-toolbar"><h3>1.50 × 1.50 m</h3><button type="button" data-lidar-info="arena" aria-label="Info: simulated arena">Info</button></div>
+        <p id="lidar-arena-gap"></p>
+        <p id="lidar-arena-blind"></p>
+        <div class="arena-key"><span>Teal · sensor bot</span><span>Amber · other bot</span><span>Purple rays · below minimum</span><span>Gray rays · first surface</span></div>
+      </div>
+    </div>
+  </details>
+  <section id="lidar-thermal" class="lidar-card" aria-labelledby="lidar-thermal-title">
+    <div class="lidar-toolbar">
+      <h3 id="lidar-thermal-title">Thermal view</h3>
+      <button type="button" data-lidar-info="thermal" aria-label="Info: thermal view">Info</button>
+      <span id="lidar-thermal-status"></span>
+    </div>
+    <div class="lidar-toolbar thermal-controls">
+      <label>Color <select id="lidar-thermal-color"><option value="combined">Distance + strength</option><option value="distance">Distance only</option></select></label>
+      <label>Range <select id="lidar-thermal-range"><option value="600">0.1–0.6 m</option><option value="1200" selected>0.1–1.2 m</option><option value="2000">0.1–2 m</option><option value="5000">0.1–5 m</option></select></label>
+      <label>Denoise <select id="lidar-thermal-denoise"><option value="off">Off</option><option value="median" selected>Gated median</option><option value="bilateral">Bilateral</option><option value="surface">Local surface</option></select></label>
+      <label>Compare <select id="lidar-thermal-compare"><option value="off">Off</option><option value="native">Unfiltered</option><option value="denoise">Denoise changes</option></select></label>
+    </div>
+    <p id="lidar-thermal-empty">Waiting for distance frames.</p>
+    <div id="lidar-thermal-content" hidden>
+      <div class="thermal-maps">
+        <figure>
+          <figcaption id="lidar-thermal-display-label">64 × 8 · Gated median</figcaption>
+          <div class="thermal-grid"><canvas id="lidar-thermal-plot" width="64" height="8" tabindex="0" aria-label="Thermal LiDAR map"></canvas><span class="lidar-cell-marker" hidden></span></div>
+        </figure>
+        <figure id="lidar-thermal-native-map" hidden>
+          <figcaption id="lidar-thermal-compare-label"></figcaption>
+          <div class="thermal-grid"><canvas id="lidar-thermal-native-plot" width="64" height="8" tabindex="0" aria-labelledby="lidar-thermal-compare-label"></canvas><span class="lidar-cell-marker" hidden></span></div>
+        </figure>
+      </div>
+      <div class="thermal-legend">
+        <span>0.10 m</span><span class="thermal-ramp" aria-hidden="true"></span><span id="lidar-thermal-far"></span>
+        <span class="invalid-key">Black · invalid distance</span><span id="lidar-thermal-strength"></span>
+      </div>
+      <div class="thermal-legend" id="lidar-thermal-delta-key" hidden>
+        <span class="thermal-closer">Cyan · closer</span><span class="thermal-farther">Amber · farther</span><span>Gray · no change ≥0.5 mm</span>
+      </div>
+      <div class="thermal-legend">
+        <span id="lidar-thermal-coverage"></span><span id="lidar-thermal-denoise-stats"></span>
+      </div>
+      <div class="lidar-readout"><div id="lidar-thermal-selection"></div><button id="lidar-thermal-unpin" type="button" hidden>Unpin</button></div>
+    </div>
+  </section>
+  <section id="lidar-objects" class="lidar-card" aria-labelledby="lidar-object-title">
+    <div class="lidar-toolbar">
+      <h3 id="lidar-object-title">Object candidates</h3>
+      <label>Max range <select id="lidar-object-range"><option value="1000">1 m</option><option value="2000" selected>2 m</option><option value="5000">5 m</option></select></label>
+      <label>Join within <select id="lidar-object-gap"><option value="100">100 mm</option><option value="180" selected>180 mm</option><option value="300">300 mm</option></select></label>
+      <button type="button" data-lidar-info="objects" aria-label="Info: object candidates">Info</button>
+    </div>
+    <p id="lidar-object-status"></p>
+    <canvas id="lidar-object-plot" width="64" height="8" tabindex="0" aria-label="Grouped returns in the distance grid"></canvas>
+    <div id="lidar-object-results" aria-label="Choose a candidate to inspect"></div>
+    <div id="lidar-object-gaps" hidden></div>
+    <p id="lidar-object-selection"></p>
+    <button id="lidar-object-vision" type="button">HuskyLens detections</button>
+  </section>
+  <div class="sector-grid" id="lidar-sectors">
+    <button type="button" data-sector="0" disabled><span>Left</span><strong>—</strong><small></small></button>
+    <button type="button" data-sector="1" disabled><span>Center</span><strong>—</strong><small></small></button>
+    <button type="button" data-sector="2" disabled><span>Right</span><strong>—</strong><small></small></button>
+  </div>
+  <section class="lidar-card">
+    <div class="lidar-toolbar">
+      <h3>Range by column</h3>
+      <button type="button" data-lidar-info="profile" aria-label="Info: range profile and sectors">Info</button>
+      <label>Range <select id="lidar-range"><option value="1000">1 m</option><option value="2000" selected>2 m</option><option value="5000">5 m</option></select></label>
+      <label>Closest <select id="lidar-mode"><option value="supported">Neighbor-backed</option><option value="raw">Any valid return</option></select></label>
+      <details id="lidar-options"><summary id="lidar-row-summary">Rows 0–7</summary><div><label>First row <select id="lidar-first-row"></select></label><label>Last row <select id="lidar-last-row"></select></label></div></details>
+    </div>
+    <canvas id="lidar-profile" tabindex="0" aria-label="Distance in meters across the 64 sensor columns, with left, center and right sectors"></canvas>
+    <div class="profile-key">
+      <span><i class="selected-mark"></i>Closest per column</span>
+      <span><i class="raw-mark"></i>Other measured returns</span>
+      <span><i class="isolated-mark"></i>Isolated closer return</span>
+      <span id="lidar-offscale"></span>
+    </div>
+  </section>
+  <details id="lidar-compare" class="lidar-card">
+    <summary>Compare distance and return strength</summary>
+    <div class="lidar-toolbar lidar-compare-toolbar">
+      <label>View <select id="lidar-compare-mode"><option value="scatter">Distance vs strength</option><option value="bands">Combined map</option><option value="edges">Compare edges</option></select></label>
+      <button type="button" data-lidar-info="compare" aria-label="Info: current comparison view">Info</button>
+      <label id="lidar-compare-axis-control">Strength axis <select id="lidar-compare-axis"><option value="linear">Linear</option><option value="log">Log (1 + strength)</option></select></label>
+      <label class="lidar-edge-control" hidden>Distance step <select id="lidar-edge-depth"><option value="100">100 mm</option><option value="200" selected>200 mm</option><option value="500">500 mm</option></select></label>
+      <label class="lidar-edge-control" hidden>Strength step <select id="lidar-edge-strength"><option value="10">10%</option><option value="20" selected>20%</option><option value="35">35%</option></select></label>
+      <span id="lidar-compare-status"></span>
+    </div>
+    <p id="lidar-compare-empty" hidden></p>
+    <button id="lidar-compare-pair" type="button" hidden>Use latest matched pair</button>
+    <div id="lidar-compare-content" hidden>
+      <canvas id="lidar-compare-plot" data-mode="scatter" tabindex="0" aria-label="Matched return comparison"></canvas>
+      <div id="lidar-band-key" hidden>
+        <table aria-label="Combined distance and strength legend">
+          <thead><tr><th scope="col">Strength ↓ / distance →</th><th scope="col">0.1–1 m</th><th scope="col">&gt;1–2 m</th><th scope="col">&gt;2–5 m</th></tr></thead>
+          <tbody id="lidar-band-key-rows"></tbody>
+        </table>
+        <span>Black · invalid distance</span>
+      </div>
+      <div id="lidar-edge-key" class="profile-key" hidden>
+        <span><i class="edge-distance"></i>Distance step</span>
+        <span><i class="edge-strength"></i>Strength step</span>
+        <span><i class="edge-both"></i>Both</span>
+        <span id="lidar-edge-limit"></span>
+      </div>
+      <div class="lidar-compare-readout"><p id="lidar-compare-selection">Hover a cell or point to inspect it. Click to pin.</p><button id="lidar-compare-unpin" type="button" hidden>Unpin</button></div>
+    </div>
+  </details>
+  <details id="lidar-history" class="lidar-card">
+    <summary>Range history · 8 s</summary>
+    <button type="button" data-lidar-info="history" aria-label="Info: range history">Info</button>
+    <div class="lidar-history-layout">
+      <div class="lidar-history-times" aria-hidden="true"><span>−8 s</span><span>−4 s</span><span>Now</span></div>
+      <canvas id="lidar-history-plot" width="64" height="32" tabindex="0" aria-label="Closest measured distance by column over the last 8 seconds"></canvas>
+      <div class="lidar-history-columns" aria-hidden="true"><span>Column 0</span><span>32</span><span>63</span></div>
+    </div>
+    <div class="lidar-history-key"><span>5 m</span><span class="ramp history-ramp" aria-hidden="true"></span><span>0.1 m</span><span>Black · no valid return or scan gap</span></div>
+    <p id="lidar-history-readout">Closest valid range over all rows. Hover to inspect.</p>
+  </details>
+  <details id="lidar-numbers" class="lidar-card">
+    <summary>Raw values</summary>
+    <div class="lidar-numbers-tools"><label>Channel <select id="lidar-number-channel"><option value="lidar">Distance (mm)</option><option value="intensity">Return strength (raw)</option></select></label><span id="lidar-number-frame"></span><button type="button" data-lidar-info="numbers" aria-label="Info: raw values table">Info</button></div>
+    <div class="lidar-number-scroll" tabindex="0" aria-label="Scroll across sensor columns"><table id="lidar-number-table" aria-label="Raw LiDAR measurements" tabindex="0"></table></div>
+  </details>
+</section><section id="logs-view" role="tabpanel" aria-labelledby="tab-logs" hidden><details id="logs-panel" class="wide" open><summary><span>Firmware logs <small>Latest 500 rows</small></span><span id="logs-status" class="badge">WAITING</span></summary><p id="logs-summary" class="reading"></p><div class="panel-body"><button id="pause-logs">Pause view</button> <button id="clear-logs">Clear view</button> <label>Logger <select id="logger-filter"><option value="">All</option></select></label> <label>Level <select id="level-filter"><option value="">All</option></select></label><div class="log-scroll"><table><thead><tr><th>Board ms</th><th>Level</th><th>Logger / source</th><th>Message</th></tr></thead><tbody id="log-rows"></tbody></table></div></div></details></section><section id="connection-view" role="tabpanel" aria-labelledby="tab-connection" hidden><p id="browser-connection-state" role="status" hidden></p><details id="connection-panel" open><summary><span>Connection <small>UDP session & local heartbeat</small></span><span id="connection-status" class="badge">WAITING</span></summary><p id="connection-summary" class="reading"></p><div class="panel-body"><dl id="connection-detail" class="facts"></dl><h3>Device information</h3><dl id="metadata" class="facts"></dl><details id="activity"><summary>UDP / client activity · latest 200 events</summary><label>Source <select id="activity-filter"><option value="">All</option></select></label> <button id="activity-pause">Pause view</button> <button id="activity-clear">Clear view</button><div class="log-scroll"><table><thead><tr><th>Session s</th><th>Source</th><th>Frame / action</th></tr></thead><tbody id="activity-rows"></tbody></table></div></details></div></details></section><section id="servos-view" role="tabpanel" aria-labelledby="tab-servos" hidden>
+<p id="servo-status" role="status">Waiting for a live session.</p>
+<form id="servo-add" class="tuning-grid">
+<label>Channel <select id="servo-channel" aria-label="Servo channel"></select></label>
+<label>Type <select id="servo-kind"><option value="180">180° positional</option><option value="270">270° positional</option><option value="continuous">Continuous</option></select></label>
+<label class="servo-positional">Min ° <input id="servo-min" type="number" value="0" min="0" max="270" required></label>
+<label class="servo-positional">Max ° <input id="servo-max" type="number" value="180" min="0" max="270" required></label>
+<label class="servo-positional">Cleanup home ° <input id="servo-home" type="number" value="90" min="0" max="270" required></label>
+<button id="servo-add-button" type="submit">Add channel</button>
+</form>
+<p class="muted">Choose a target speed and hold Run for continuous operation. In Timed mode, enter a duration in seconds and press Start. Stop interrupts either mode. The acknowledged column shows the last command confirmed by the board.</p>
+<button id="servo-stop" type="button">Stop continuous servos</button>
+<div class="servo-scroll"><table><thead><tr><th>Channel / type</th><th>Acknowledged</th><th>Target</th><th>Run mode</th><th>Actions</th></tr></thead><tbody id="servo-rows"></tbody></table></div>
+<p id="servo-error" role="alert"></p>
+</section>
+<section id="device-view" role="tabpanel" aria-labelledby="tab-device" hidden><fieldset id="device-controls" disabled>
+<legend>Device</legend>
+<div><label>K10 screen <select id="device-screen"><option value="splash">Splash</option><option value="app-info">App info</option><option value="huskylens">Sensors</option><option value="app-log">App log</option><option value="svc-log">Service log</option><option value="debug-log">Debug</option><option value="esp-log">ESP log</option></select></label> <button id="set-screen">Apply screen</button></div>
+<div><label>HuskyLens <select id="device-algorithm"><option value="face">Face</option><option value="tracking">Object tracking</option><option value="recognition">Object recognition</option><option value="line">Line</option><option value="color">Color</option><option value="tag">Tag recognition</option></select></label> <button id="set-algorithm">Apply mode</button> <button id="read-vision">Read mode / learned IDs</button> <button id="light-on">Lamp on</button> <button id="light-off">Lamp off</button><p>V1 RGB and LCD control unavailable.</p></div>
+<div><label>K10 / board LEDs <input id="led-color" type="color" value="#00ff00"></label> <button id="set-led">Apply color</button> <button id="clear-led">Off</button></div>
+<div><label>Stored WAV <select id="sounds"></select></label> <button id="read-sounds">Refresh list</button> <button id="play-sound">Play</button> <button id="stop-sound">Stop audio</button><p>Playback pauses LiDAR, HuskyLens and impact detection on the board.</p></div>
+</fieldset><p id="device-status" role="status"></p></section>
+<section id="drive-view" role="tabpanel" aria-labelledby="tab-drive" hidden><fieldset id="drive-controls" disabled><legend>Track drive · gamepad</legend>
+<div><label>Left track <select id="drive-left"></select></label> <label><input type="checkbox" id="left-invert"> Reverse left</label>
+<label>Right track <select id="drive-right"></select></label> <label><input type="checkbox" id="right-invert"> Reverse right</label>
+<label>Speed limit % <input id="drive-limit" type="number" min="1" max="100" value="25"></label></div>
+<button id="drive-enable">Enable gamepad</button> <button id="drive-stop">Disarm / stop</button></fieldset>
+<p>Configure both continuous channels in Servos. Centre the left stick, release A, then hold A to steer. Release A to stop.</p><p id="drive-status" role="status"></p></section>
+</div>
+<dialog id="lidar-info-dialog" aria-labelledby="lidar-info-title">
+  <header><h2 id="lidar-info-title"></h2><form method="dialog"><button autofocus>Close</button></form></header>
+  <dl id="lidar-info-terms"></dl>
+</dialog>
+<footer>Shared session · closing a tab keeps acquisition running · Ctrl+C ends the CLI session. <a href="/PLOTLY-LICENSE">Plotly license</a></footer></body></html>

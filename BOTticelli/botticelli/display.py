@@ -1,5 +1,27 @@
 """Terminal presentation only: Rich tables/live output and ASCII sensor grids."""
 import time
+import json
+from pathlib import Path
+
+_OUTPUT_FORMAT = "text"
+
+def set_output_format(value):
+    global _OUTPUT_FORMAT
+    _OUTPUT_FORMAT = value
+
+def public_result(value):
+    if isinstance(value, dict):
+        return {('operation' if k == 'test' else k):public_result(v)
+                for k, v in value.items() if not k.startswith('_')}
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (list, tuple)):
+        return [public_result(v) for v in value]
+    return value
+
+def emit_json(value):
+    print(json.dumps(public_result(value), ensure_ascii=True, allow_nan=False), flush=True)
+
 from functools import lru_cache
 
 from rich import box
@@ -226,11 +248,20 @@ def render(data, width=80, *, full=True, colored=False, cell=None):
     if 'sounds' in rest and isinstance(rest['sounds'], list):
         sounds = rest.pop('sounds')
         parts.append(table(['FILE'], [[name] for name in sounds]) if sounds else Text('no stored sounds'))
+    if rest.get('message'):
+        parts.append(Text(clean(rest.pop('message'))))
+    if rest.pop('ok', False):
+        parts.append(Text('Completed.'))
+    if 'request' in rest:
+        rest['parameters'] = rest.pop('request')
     if rest: parts.append(table(['FIELD', 'VALUE'], fields(rest)))
     return Group(*parts)
 
 
 def output(data):
+    if _OUTPUT_FORMAT != 'text':
+        emit_json(data)
+        return
     console = Console(highlight=False, markup=False, emoji=False)
     console.print(render(data, console.width, full=data.get('_full', False), colored=has_color(console)))
 
@@ -252,6 +283,10 @@ class Watch:
         return self
 
     def update(self, records):
+        if _OUTPUT_FORMAT != 'text':
+            for record in records.values():
+                emit_json(record)
+            return
         content = Group(*[render(data, self.console.width, full=self.full, colored=has_color(self.console), cell=self.cell) for data in records.values()])
         fits = len(self.console.render_lines(content, pad=False)) < self.console.height
         tty = getattr(self.console.file, 'isatty', lambda:False)()

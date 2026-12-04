@@ -1,0 +1,142 @@
+:root{color-scheme:dark;background:#000;color:#ccc;font:12px/1.4 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}*{box-sizing:border-box}body{margin:0;padding:10px;max-width:1600px;margin-inline:auto;background:#000}header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}h1{font:inherit;font-weight:700;margin:0;color:#84ff9f;font-size:14px}h1 span{font-weight:400;color:#999}.header-status{display:flex;align-items:center;gap:14px;min-width:0}#connection-state{max-width:600px;overflow-wrap:anywhere;font-size:11px}nav,#replay-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 8px;margin:6px 0;border:1px solid #333;background:#000}button,select{font:inherit;color:#ddd;background:#000;border:1px solid #444;border-radius:0;padding:3px 6px}button{cursor:pointer}button:hover,select:hover{border-color:#84ff9f;color:#fff}button:focus-visible,summary:focus-visible,select:focus-visible{outline:1px solid #84ff9f;outline-offset:2px}input[type=checkbox]{accent-color:#84ff9f;vertical-align:middle}input[type=range]{flex:1;min-width:100px;accent-color:#84ff9f}#mode{font-size:10px;color:#84ff9f;letter-spacing:.06em}#record-status{font-size:10px;color:#999}#control-error{color:#ff7777}#quick-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:8px 0}#quick-stats button{text-align:left;padding:5px 8px;min-width:0}#quick-stats span{display:block;font-size:9px;letter-spacing:.1em;color:#888}#quick-stats strong{font-size:13px;font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px}#quick-stats button[data-state=STALE] strong{color:#e5ba60}#quick-stats button[data-state=ERROR] strong{color:#ff7777}#quick-stats button[data-state=UNAVAILABLE] strong{color:#777}main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:start}main>details{order:2;border:1px solid #333;min-width:0;background:#000}#vision-panel{grid-column:3;order:0}#logs-panel{grid-column:1/-1}summary{cursor:pointer;display:flex;align-items:center;gap:6px;padding:6px 8px;color:#ddd;min-width:0;list-style:none}summary::-webkit-details-marker{display:none}summary:before{content:'+';color:#84ff9f;font-weight:700}details[open]>summary:before{content:'−'}summary>span:first-of-type{flex:1;min-width:0;font-size:12px;font-weight:600}small{display:none}.badge{font-size:9px;font-weight:400;color:#888;white-space:nowrap;border:1px solid #333;padding:1px 3px;line-height:1.4}.badge[data-state=LIVE]{color:#84ff9f;border-color:#285c32}.badge[data-state=STALE]{color:#e5ba60;border-color:#695126}.badge[data-state=ERROR]{color:#ff7777;border-color:#6c3030}.badge[data-state=UNAVAILABLE]{color:#888}.reading{margin:0;padding:0 8px 5px;color:#aaa;font-size:11px;overflow-wrap:anywhere}.panel-body{border-top:1px solid #222;padding:6px 8px}.panel-body>label{display:inline-block;margin:0 8px 3px 0;font-size:11px}.panel-body p{margin:4px 0;font-size:10px;overflow-wrap:anywhere}.plot{height:155px;width:100%;min-width:0}canvas{display:block;width:100%;height:180px;object-fit:contain;background:#000;border:1px solid #222;margin:5px 0}img{display:block;max-width:100%;max-height:190px;object-fit:contain;margin:4px auto}h3{font-size:11px;font-weight:500;color:#aaa;margin:10px 0 4px}.facts{display:grid;grid-template-columns:minmax(110px,1fr) minmax(0,1.4fr);gap:3px 8px;font-size:10px;line-height:1.4;margin:6px 0}.facts dt{color:#888}.facts dd{margin:0;overflow-wrap:anywhere}.empty-state{padding:4px 6px;border-left:2px solid #444;color:#999}.vision-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;color:#84ff9f}.tag-help{position:relative}.tag-help summary{padding:1px 4px;font-size:10px;color:#aaa;border:1px solid #333}.tag-help p{position:absolute;right:0;top:16px;width:240px;padding:8px;background:#000;border:1px solid #555;z-index:3;color:#ccc}.log-scroll{max-height:200px;overflow:auto;margin-top:4px}#vision-detections{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;font-size:10px}th,td{padding:4px 6px;border-bottom:1px solid #222;vertical-align:top}th{position:sticky;top:0;color:#aaa;background:#000;font-weight:500}td:last-child{white-space:pre-wrap;overflow-wrap:anywhere}.battery-indicator{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:11px;font-variant-numeric:tabular-nums}.battery-shell{position:relative;display:inline-block;width:25px;height:12px;border:1px solid #777;padding:2px}.battery-shell:after{content:'';position:absolute;right:-3px;top:3px;height:4px;width:2px;background:#777}#battery-fill{display:block;height:100%;width:0;background:#84ff9f}.battery-indicator[data-low=true] #battery-fill{background:#e5ba60}.battery-indicator[data-state=STALE],.battery-indicator[data-state=UNAVAILABLE],.battery-indicator[data-state=ERROR]{opacity:.5}footer{font-size:9px;color:#666;margin-top:8px}a{color:#84ff9f}[hidden]{display:none!important}@media(min-width:1700px){body{padding:14px}}@media(max-width:1000px){main{grid-template-columns:repeat(2,minmax(0,1fr))}#vision-panel{grid-column:auto}#quick-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:600px){body{padding:6px}header{align-items:start;flex-wrap:wrap}.header-status{width:100%;justify-content:space-between}h1{font-size:12px}main{grid-template-columns:minmax(0,1fr)}#vision-panel,#logs-panel{grid-column:auto}#quick-stats{gap:4px}#quick-stats button{padding:4px}#quick-stats strong{font-size:11px}nav,#replay-controls{gap:7px}.facts{grid-template-columns:1fr 1.3fr}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.status-icon{border:0;padding:2px 4px;line-height:1;color:#888;font-size:15px}.status-icon[data-state=LIVE]{color:#84ff9f}.status-icon[data-state=STALE],.status-icon[data-state=WAITING]{color:#e5ba60}.status-icon[data-state=ERROR]{color:#ff7777}.status-icon[data-state=REPLAY]{color:#aaa}#workspace-tabs{border:0;border-bottom:1px solid #333;padding:0;gap:0;margin:8px 0}#workspace-tabs button{border:0;border-bottom:2px solid transparent;padding:5px 14px;color:#888}#workspace-tabs button[aria-selected=true]{color:#84ff9f;border-bottom-color:#84ff9f}#logs-view>details,#connection-view>details{border:1px solid #333}#logs-view .log-scroll{max-height:65vh}#connection-view .facts{grid-template-columns:minmax(160px,220px) minmax(0,1fr);max-width:900px}#browser-connection-state{color:#ff7777;font-size:10px}#lidar-settings-error:empty{display:none} .display-settings{margin:2px 0 5px;border:1px solid #282828}.display-settings>summary{font-size:10px;padding:3px 6px;color:#aaa}.tuning-grid{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;padding:6px}.tuning-grid label{display:flex;align-items:center;gap:5px;font-size:10px}.tuning-grid input[type=number]{width:76px;background:#000;color:#ddd;border:1px solid #444;font:inherit;padding:3px}.tuning-grid input[type=range]{width:85px;min-width:70px}.tuning-grid select,.tuning-grid button{font-size:10px}.tuning-grid .muted{font-size:9px;color:#777}@media(max-width:600px){#connection-view .facts{grid-template-columns:1fr 1.3fr}.tuning-grid{gap:7px}#workspace-tabs button{padding:5px 10px}}
+#servos-view{border:1px solid #333;padding:8px}#servos-view>.muted{max-width:1000px;color:#888;font-size:10px}.servo-scroll{overflow:auto;margin-top:8px}#servo-rows input{width:86px;background:#000;color:#ddd;border:1px solid #444;font:inherit;padding:4px}#servo-error{color:#ff7777}button:disabled{opacity:.4;cursor:default}#servo-add{padding-left:0}#servo-status{color:#aaa}
+#session-notice{border:1px solid #a74444;border-left:3px solid #ff7777;padding:8px 10px;margin:8px 0;color:#ffaaaa;background:#000;line-height:1.5}#session-notice strong,#session-notice span{display:block}#session-notice strong{color:#ff7777}#session-notice-help{font-size:11px;color:#ccc}
+#mode[data-state=STOPPED]{color:#ff7777}
+
+
+
+#feed-notice{margin:6px 0;padding:6px 8px;border:1px solid #956f38;color:#efc483}
+#workspace>section{min-width:0}
+#panels>#vision-panel{grid-column:span 2;grid-row:span 3}
+#panels>#camera-panel{grid-column:1/-1}
+canvas.instrument{height:70px;width:70px;margin:0 auto;border:none}
+#quick-stats .impact-alert{border-color:#ff8a45;color:#ffbd93}
+#drive-view fieldset,#device-view fieldset{border:1px solid #333;margin:0;padding:8px}
+#drive-controls div,#device-controls div{padding:6px 0}
+#device-controls div+div{border-top:1px solid #222}
+#device-controls p,#drive-view p{font-size:11px;color:#aaa;margin:4px 0}
+#drive-controls input[type=number]{width:4em;color:inherit;background:black;border:1px solid #444}
+#activity{margin-top:12px}
+#lidar-view{max-width:1150px;margin:12px auto 0;font-size:14px}
+.lidar-header{align-items:center;margin-bottom:11px}
+.lidar-header h2{margin:0;color:#f0f4f6;font-size:19px}
+#lidar-summary{color:#a3abb4;font-size:12px}
+.badge[data-state=FROZEN]{color:#81d7ff;border-color:#355e73}
+.sector-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.sector-grid button{text-align:left;padding:8px 12px;border:1px solid #333;min-width:0}
+.sector-grid span{display:block;color:#c3cad1}
+.sector-grid strong{display:block;color:#75ead5;font-size:22px;font-weight:600;white-space:nowrap}
+.sector-grid [data-isolated=true] strong{color:#ffba66}
+.sector-grid small{display:block;color:#a3abb4;font-size:12px}
+.lidar-card{border:1px solid #333;padding:10px 12px;margin:0 0 9px}
+.lidar-toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.lidar-toolbar h3{font-size:14px;color:#eef2f7;margin:0 auto 0 0;font-weight:600}
+.lidar-toolbar label{white-space:nowrap}
+.lidar-toolbar select,.lidar-grids select{font-size:12px}
+#lidar-options{position:relative}
+#lidar-options summary{padding:3px 5px;border:1px solid #333;font-size:12px}
+#lidar-options>div{position:absolute;right:0;z-index:1;background:#080b0e;border:1px solid #555;padding:8px;display:grid;gap:7px}
+#lidar-profile{width:100%;height:clamp(185px,29vh,270px);margin:5px 0 0;border:0}
+.lidar-card canvas:focus-visible{outline:1px solid #75ead5;outline-offset:2px}
+.profile-key{display:flex;flex-wrap:wrap;gap:5px 16px;color:#b7c0cb;font-size:12px}
+.profile-key i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.selected-mark{background:#75ead5}.raw-mark{background:#657383}.isolated-mark{border:1px solid #ffba66}
+#lidar-offscale{margin-left:auto;color:#ffba66}
+.lidar-grids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin-top:9px}
+.lidar-grids figure{margin:0;min-width:0}
+.lidar-grids figcaption{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:#a3abb4;font-size:12px;min-height:26px}
+.lidar-grids figcaption b{color:#dce3e8}
+.lidar-grids .badge{margin-left:auto;font-size:10px}
+.lidar-map-legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:6px 0 0 17px;color:#a3abb4;font-size:11px}
+.ramp{width:52px;height:5px}
+.ramp.depth{background:linear-gradient(90deg,red,white)}
+.ramp.strength{background:linear-gradient(90deg,#00005a,cyan)}
+.invalid-key::before{content:'';display:inline-block;width:8px;height:8px;border:1px solid #777;margin-right:4px}
+.lidar-axes{display:grid;grid-template-columns:17px minmax(0,1fr);grid-template-rows:15px auto;padding-right:7px}
+.lidar-column-labels{grid-column:2;position:relative;color:#a3abb4;font-size:10px}
+.lidar-column-labels span{position:absolute;transform:translateX(-50%)}
+.lidar-row-labels{display:grid;grid-template-rows:repeat(8,1fr);align-items:center;color:#a3abb4;font-size:9px}
+.lidar-grid{position:relative;outline:1px solid #333}
+.lidar-grid canvas{width:100%;height:auto;min-height:88px;aspect-ratio:8/1;object-fit:fill;image-rendering:pixelated;border:0;margin:0;cursor:crosshair}
+.lidar-cell-marker{position:absolute;width:calc(100% / 64);height:12.5%;outline:1px solid #fff;box-shadow:0 0 0 1px #111;pointer-events:none}
+.lidar-readout{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;padding:5px 7px;min-height:32px;border:1px solid #333}
+#lidar-selection{color:#d7e1e9;font-size:12px;overflow-wrap:anywhere}
+#lidar-match{margin:5px 0;color:#a3abb4;font-size:11px}
+#lidar-match:empty{display:none}
+#lidar-raw-title span{margin-left:5px;color:#a3abb4;font-size:11px;font-weight:400}
+#lidar-detail-grid #lidar-open-profile{display:none}
+.arena-layout{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px}
+#lidar-arena-map{width:174px;height:174px;border:0;margin:0}
+#lidar-arena p{margin:5px 0;font-size:12px}
+.arena-key{display:flex;flex-wrap:wrap;gap:5px 12px;color:#a3abb4;font-size:11px}
+.arena-key span:nth-child(1){color:#71e0ce}
+.arena-key span:nth-child(2){color:#ffba66}
+.arena-key span:nth-child(3){color:#ce9cff}
+#lidar-object-gaps{color:#ce9cff;margin:5px 0;font-size:12px}
+#lidar-overview:empty{display:none}
+#replay-caption{margin:0;padding:5px 12px;color:#c0c9d2;font-size:12px}
+#lidar-thermal-status{color:#abb6c0;font-size:11px}
+#lidar-thermal-selection{color:#d7e1e9;font-size:12px}
+.thermal-controls{margin:5px 0 8px}
+#lidar-thermal-empty{font-size:12px;color:#a3abb4}
+.thermal-maps{display:flex;flex-wrap:wrap;gap:9px 14px}
+.thermal-maps figure{flex:1 1 min(100%,380px);min-width:0;margin:0}
+.thermal-maps figcaption{font-size:11px;color:#a3abb4;margin-bottom:4px}
+.thermal-grid{position:relative;outline:1px solid #333}
+.thermal-grid canvas{height:clamp(72px,11vw,130px);width:100%;object-fit:fill;margin:0;border:0;image-rendering:pixelated;cursor:crosshair}
+.thermal-legend{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin:6px 0;color:#a3abb4;font-size:11px}
+.thermal-legend>span[id]:empty{display:none}
+.thermal-closer{color:#57d7ff}.thermal-farther{color:#ffbd65}
+#lidar-thermal-coverage{color:#cbd5df}
+.thermal-ramp{width:86px;height:7px;background:var(--thermal-ramp)}
+#lidar-numbers>summary{padding-left:0}
+.lidar-numbers-tools{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin:8px 0 7px;font-size:12px;color:#a3abb4}
+.lidar-number-scroll{overflow:auto;border:1px solid #333}
+#lidar-number-table{width:max-content;min-width:100%;border-collapse:separate;border-spacing:0;font-size:12px;font-variant-numeric:tabular-nums}
+#lidar-number-table :is(th,td){min-width:44px;text-align:right;border-right:1px solid #222}
+#lidar-number-table th{color:#a3abb4}
+#lidar-number-table th:first-child{position:sticky;left:0;background:#111;z-index:1}
+#lidar-number-table td{cursor:crosshair}
+#lidar-number-table .invalid-range{color:#ffba66}
+#lidar-number-table .selected-cell{outline:1px solid #75ead5;outline-offset:-1px;background:#102824;color:#f0f6f5}
+#lidar-history>summary{padding:0}
+#lidar-compare>summary{padding:0}
+.lidar-compare-toolbar{margin-top:9px}
+#lidar-compare-status{margin-left:auto;color:#abb6c0;font-size:11px}
+#lidar-compare-empty,#lidar-compare-selection{color:#d7e1e9;font-size:12px;margin:6px 0}
+#lidar-compare-plot{height:clamp(210px,33vh,290px);margin:6px 0;cursor:crosshair}
+#lidar-compare-plot[data-mode=bands],#lidar-compare-plot[data-mode=edges]{height:145px}
+.lidar-compare-readout{display:flex;align-items:center;gap:7px;min-height:29px}
+#lidar-band-key{color:#abb6c0;font-size:11px}
+#lidar-band-key table{width:auto;font-size:11px;margin:2px 0}
+#lidar-band-key :is(th,td){padding:3px 8px;text-align:right}
+.lidar-band-chip{display:inline-block;width:16px;height:11px;margin-right:6px;vertical-align:middle}
+#lidar-band-key td{font-variant-numeric:tabular-nums}
+#lidar-edge-key i{border-radius:0;width:15px;height:3px;vertical-align:middle}
+.edge-distance{background:#ffb454}.edge-strength{background:#63ebe3}.edge-both{background:#ed9af3}
+.lidar-edge-control select{max-width:110px}
+.lidar-history-layout{display:grid;grid-template-columns:40px minmax(0,1fr);gap:4px 8px;margin:10px 0 5px;color:#b7c0cb;font-size:11px}
+.lidar-history-times{display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.lidar-history-columns{grid-column:2;display:flex;justify-content:space-between}
+#lidar-history-plot{height:clamp(124px,20vh,190px);image-rendering:pixelated;object-fit:fill;margin:0;cursor:crosshair}
+.lidar-history-key{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;margin-left:48px;color:#b7c0cb;font-size:11px}
+.history-ramp{background:linear-gradient(90deg,#373737,#ebebeb)}
+#lidar-history-readout{margin:6px 0 0 48px;color:#d7e1e9;font-size:12px}
+[data-lidar-info]{font-size:11px;color:#b8e1ff;border-color:#495c69;padding:2px 6px}
+#lidar-info-dialog{width:min(620px,calc(100% - 24px));max-height:calc(100% - 24px);padding:15px;border:1px solid #526471;background:#090b0d;color:#eff4f6;overflow:auto}
+#lidar-info-dialog::backdrop{background:#000a}
+#lidar-info-title{margin:0;font-size:17px}
+#lidar-info-terms{margin:9px 0 0;font-size:13px}
+#lidar-info-terms dt{margin-top:8px;color:#98ded0;font-weight:600}
+#lidar-info-terms dd{margin:3px 0 9px;line-height:1.45;color:#d3dde4}
+#lidar-object-status,#lidar-object-selection{margin:5px 0;color:#b7c0cb;font-size:12px}
+#lidar-object-plot{height:clamp(66px,11vw,102px);image-rendering:pixelated;object-fit:fill;margin:5px 0 8px;cursor:crosshair}
+#lidar-object-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:6px}
+#lidar-object-results button{padding:5px 7px;text-align:left;border-left-width:3px;font-size:11px}
+#lidar-object-results strong{display:block;font-size:14px}
+#lidar-object-results [aria-pressed=true]{background:#112825;color:#e7fbf6}
+#lidar-history>[data-lidar-info]{margin-top:6px}
+@media(max-width:600px){#panels>#vision-panel{grid-column:auto;grid-row:auto}.lidar-header{align-items:flex-start}.lidar-card{padding:8px}.lidar-grids{grid-template-columns:1fr}.sector-grid button{padding:5px}.sector-grid strong{font-size:17px}}
+
+#servo-rows input[type=range]{min-width:70px;vertical-align:middle;margin:0 0 0 6px}#servo-rows .servo-holding{border-color:#ffba66;color:#ffba66}#servo-rows button{touch-action:none}#servo-rows .servo-duration{width:6em}

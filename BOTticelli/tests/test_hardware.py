@@ -183,6 +183,34 @@ def test_udp_socket_is_bound_before_any_request(bot):
         transport.close()
 
 
+def test_screen_session_stays_registered_with_heartbeats(bot):
+    with bench(parse('screen svc-log --seconds .1', bot)) as client:
+        client.execute(client.args)
+    selected = next(t for t, p in bot.packets if p == b'\x63\x04')
+    unregistered = next(t for t, p in bot.packets if p == b'\x42')
+    assert unregistered-selected >= .1
+    assert sum(p == b'\x43' for _, p in bot.packets) >= 4
+    assert not any(p[0] in (0x22, 0x23, 0x24) for p in bot.frames())
+
+
+def test_motion_selects_log_screen_before_servo_configuration_in_one_session(bot):
+    args = parse('servo continuous speed S0 90 --seconds .03 --screen svc-log', bot)
+    with bench(args) as client:
+        client.execute(args)
+    assert bot.frames()[:5] == [b'\x41test!', b'\x63\x04', b'\x22\x01\x02', b'\x23\x01\x00', b'\x23\x01\x5a']
+    assert sum(p[0] == 0x41 for p in bot.frames()) == 1
+    assert bot.frames()[-1] == b'\x42' and not client.cleanup_errors
+
+
+def test_rejected_screen_selection_prevents_motion(bot):
+    bot.reject.add(0x63)
+    args = parse('servo continuous speed S0 90 --seconds .03 --screen svc-log', bot)
+    with bench(args) as client:
+        with pytest.raises(RuntimeError, match='device unsupported'):
+            client.execute(args)
+    assert not any(p[0] in (0x22, 0x23, 0x24) for p in bot.frames())
+
+
 def test_timeout_distinguishes_wrong_sender_and_unrelated_reply(bot):
     bot.wrong.add(0x22)
     transport = K10Transport(*bot.address, timeout=.08)
@@ -213,7 +241,8 @@ def test_increment_reads_then_validates_and_uses_configured_angle_command(bot):
     before=len(bot.frames())
     with bench(args) as b:
         with pytest.raises(ValueError,match='safe limits'): b.execute(hw.validate(args))
-    assert [p for p in bot.frames()[before:] if p[0]==0x24]==[b'\x24\x10\x00\x5a']
+    angles = [p for p in bot.frames()[before:] if p[0]==0x24]
+    assert angles and set(angles) == {b'\x24\x10\x00\x5a'}
 
 
 @pytest.mark.parametrize('failure',['reject','drop'])
@@ -250,14 +279,14 @@ def test_continuous_speed_is_timed_heartbeat_independent_and_interruption_stops(
     args=parse('servo continuous speed S5 -25 --seconds .09',bot)
     with bench(args) as b:
         b.execute(hw.validate(args))
-        assert bot.frames()[-2:]==[b'\x23\x20\x00',b'\x28']
+        assert bot.frames()[-1] == b'\x23\x20\x00'
         times=[t for t,p in bot.packets if p[0]==0x43]
         assert len(times)>=3 and max(y-x for x,y in zip(times,times[1:]))<.05
         assert b'\x23\x20\xe7' in bot.frames()
         def interrupted(seconds): raise KeyboardInterrupt
         monkeypatch.setattr(b,'wait',interrupted)
         with pytest.raises(KeyboardInterrupt): b.execute(hw.validate(args))
-        assert bot.frames()[-2:]==[b'\x23\x20\x00',b'\x28']
+        assert bot.frames()[-1] == b'\x23\x20\x00'
     assert bot.frames()[-3:]==[b'\x23\x20\x00',b'\x28',b'\x42']
 
 
@@ -299,6 +328,7 @@ def test_stop_failure_does_not_hide_the_original_motion_error(bot, monkeypatch):
 
 @pytest.mark.parametrize('heartbeat_gap', [False, True])
 def test_multiple_continuous_cleanup_and_retyping_positionals(bot, monkeypatch, heartbeat_gap):
+    monkeypatch.setattr(hw, 'output', lambda data:None)
     args=parse('servo continuous configure S0',bot)
     args.timeout = .05  # this test deliberately loses an ACK
     with bench(args) as b:
@@ -331,7 +361,7 @@ def test_multiple_continuous_cleanup_and_retyping_positionals(bot, monkeypatch, 
     ('dc-motor speed M4 -20 --seconds .001',b'\x21\x08\xec'),
     ('led set L0 L4 --rgb 10 20 30 --brightness 64',b'\x51\x11\x0a\x14\x1e\x40'),
     ('led off L2',b'\x52\x04'),('led board set 2 --rgb 1 2 3 --brightness 4',b'\x31\x02\x01\x02\x03\x04'),
-    ('led board off 1',b'\x32\x01'),('screen app-info',b'\x63\x01'),('screen next',b'\x61'),
+    ('led board off 1',b'\x32\x01'),('screen app-info --seconds .001',b'\x63\x01'),('screen next --seconds .001',b'\x61'),
     ('sensor imu configure --range-code 1 --rate-hz 100 --power-code 0 --hpf-code 1',b'\xa4\x01\x00\x64\x00\x01'),
     ('sensor imu reset',b'\xa6'),('sensor imu bump configure --threshold-mg 500 --debounce-ms 100',b'\xa7\x01\xf4\x00\x64'),
     ('sensor huskylens set-algorithm color',b'\x74\x04'),('sensor huskylens illumination off',b'\x71\x00'),
@@ -382,7 +412,7 @@ def test_streams_separate_events_from_ack_and_disable_on_exit(bot,name,capsys):
 
 
 def test_compass_rate_format_explicit_and_no_automatic_fallback(bot,capsys):
-    args=parse('sensor compass read --hz 10',bot)
+    args=parse('--geomag-rate-format u16be sensor compass read --hz 10',bot)
     assert stream_frame('compass',10,'u16be')==b'\x93\x01\x00\x0a'
     assert stream_frame('compass',10,'u8')==b'\x93\x01\x0a'
     bot.reject.add(0x93)
@@ -424,7 +454,7 @@ def test_dry_run_never_prompts_or_connects(monkeypatch,capsys):
     args=parse('servo positional angle S3 90 --type 270 --home 90',dry=True)
     hw.run(args)
     text=capsys.readouterr().out
-    assert 'DRY RUN: SERVO POSITIONAL ANGLE' in text and 'request.home' in text and '90' in text
+    assert 'DRY RUN: SERVO POSITIONAL ANGLE' in text and 'parameters.home' in text and '90' in text
 
 
 @pytest.mark.parametrize('failure', [None, 'drop', 'reject'])
@@ -515,7 +545,7 @@ def test_invalid_lidar_cell_is_rejected_before_connection(position,monkeypatch):
 
 def test_private_token_nonterminal_rejected_without_exposure(monkeypatch):
     monkeypatch.setattr('sys.stdin.isatty',lambda:False)
-    with pytest.raises(ValueError,match='terminal'): hw.private_token()
+    with pytest.raises(ValueError,match='credential file'): hw.private_token()
 
 
 def test_readback_wrong_echoed_mask_poisons_session(bot,monkeypatch):
@@ -538,15 +568,52 @@ def http_bot():
             data=json.dumps(state).encode(); self.send_response(200); self.end_headers(); self.wfile.write(data)
         def do_POST(self):
             data=self.rfile.read(int(self.headers.get('Content-Length','0')))
+            if data and self.headers.get('Content-Type') != 'audio/wav':
+                self.send_error(415)
+                return
+            if data: time.sleep(state.get('write_delay', 0))
             calls.append(('POST',self.path,data))
             if self.path=='/sounds/stop': state.update(playback_state='idle',playing=False)
             self.send_response(200); self.end_headers(); self.wfile.write(b'OK')
         def do_DELETE(self):
+            time.sleep(state.get('write_delay', 0))
             calls.append(('DELETE',self.path,b'')); self.send_response(200); self.end_headers()
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True); thread.start()
     try: yield server.server_address[1],state,calls
     finally: server.shutdown(); server.server_close(); thread.join(timeout=1)
+
+
+def test_slow_sound_file_operations_preserve_heartbeats(http_bot, bot, tmp_path):
+    port, state, calls = http_bot
+    state['write_delay'] = 2.1  # exceeds the previous two-second HTTP deadline
+    path = tmp_path/'short.wav'
+    with wave.open(str(path), 'wb') as sound:
+        sound.setparams((1, 1, 11025, 0, 'NONE', 'not compressed'))
+        sound.writeframes(bytes([128])*100)
+    args = parse(f'sound upload short.wav {path}', bot)
+    args.http_port = port
+    with bench(args) as client:
+        client.execute(args)
+        client.execute(parse('sound delete short.wav', bot))
+        assert not client.transport.fault.is_set(), client.transport.fault_reason
+    assert not client.cleanup_errors
+    assert sum(p == b'\x43' for _, p in bot.packets) >= 160
+
+
+def test_unsupported_illumination_is_reported_without_sending_a_write(bot, monkeypatch):
+    send = bot.send
+    def controls(body, target):
+        if body[0] == 0x78:
+            body = body[:3] + b'\x00' + body[4:]
+        send(body, target)
+    monkeypatch.setattr(bot, 'send', controls)
+    args = parse('sensor huskylens illumination off', bot)
+    with bench(args) as client:
+        with pytest.raises(ValueError, match='illumination is unsupported'):
+            client.execute(args)
+        assert not client.transport.fault.is_set()
+    assert not any(p[0] == 0x71 for p in bot.frames())
 
 
 def test_sound_http_operations_register_first(http_bot,bot,monkeypatch,tmp_path):
@@ -574,7 +641,7 @@ def test_sound_http_operations_register_first(http_bot,bot,monkeypatch,tmp_path)
 def test_timed_motion_stops_before_output_can_block(bot,monkeypatch):
     args=parse('servo continuous speed S2 10 --seconds .001',bot)
     def blocked_output(value):
-        assert bot.frames()[-2:]==[b'\x23\x04\x00',b'\x28']
+        assert bot.frames()[-1] == b'\x23\x04\x00'
         raise BrokenPipeError('closed output')
     monkeypatch.setattr(hw,'output',blocked_output)
     with bench(args) as b:
@@ -650,8 +717,8 @@ def test_shell_help_accepts_unix_flags_and_help_command(bot,monkeypatch,capsys):
     hw.run(parse('shell',bot))
     captured=capsys.readouterr()
     assert captured.out.count('usage:')==7
-    assert captured.out.count('EXAMPLE:')==7
-    assert not captured.err
+    assert 'EXAMPLE:' not in captured.out
+    assert 'K10 bench.' in captured.err
     assert bot.frames()==[b'\x41test!',b'\x28',b'\x42']
 
 
@@ -663,7 +730,7 @@ def test_shell_recovers_from_unsafe_increment_without_reregistering(bot, monkeyp
     monkeypatch.setattr(hw, 'private_token', lambda:'test!')
     hw.run(parse('shell', bot))
     captured = capsys.readouterr()
-    assert 'safe limits' in captured.err and 'Example:' in captured.err
+    assert 'safe limits' in captured.err and 'Example:' not in captured.err
     assert sum(p[0] == 0x41 for p in bot.frames()) == 1
     assert b'\x24\x01\x00\x2d' in bot.frames()
     assert bot.frames()[-2:] == [b'\x24\x01\x00\x00', b'\x42']

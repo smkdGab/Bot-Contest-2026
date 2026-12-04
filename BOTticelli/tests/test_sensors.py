@@ -5,7 +5,7 @@ import time
 import pytest
 
 from botticelli.control import K10
-from botticelli.protocol import decode_sensor
+from botticelli.protocol import decode_sensor, K10Transport
 from botticelli.control import Observation
 from botticelli.recording import observation_from_dict
 from test_k10 import bot, config
@@ -21,6 +21,13 @@ def test_exact_sensor_layouts_and_raw_recording_roundtrip(body, name):
     reading = decode_sensor(body, 10)
     assert reading.name == name and reading.received_at == 10
     assert observation_from_dict(asdict(Observation(sensors=(reading,)))).sensors == (reading,)
+    transport = object.__new__(K10Transport)
+    for wire in (body, body + struct.pack('>II', 123, 456)):
+        decoded, diagnostics = transport._event_body(wire)
+        assert decoded == body
+    for wire in (body[:-1], body + b'\x00'):
+        with pytest.raises(ValueError, match='event length'):
+            transport._event_body(wire)
     for invalid in (body[:-1], body+bytes(8), body[:1]+b"\x03"+body[2:]):
         with pytest.raises(ValueError):
             decode_sensor(invalid, 10)
@@ -52,7 +59,7 @@ def test_sensor_streams_battery_dispatch_and_cleanup(bot):
     finally:
         client.close()
     assert b"\xa2\x00\x00\x0a" in bot.frames()
-    assert b"\x93\x00\x00\x0a" in bot.frames()
+    assert b"\x93\x00\x0a" in bot.frames()
     assert b"\x72\x00\x08" in bot.frames()
     assert bot.frames()[-1] == b"\x42"
 

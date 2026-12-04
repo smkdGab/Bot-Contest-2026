@@ -2,6 +2,9 @@
 
 The CLI and real driver use the same standard-library `Robot` API.
 Configure only the connected servo channels and use calibrated limits.
+`read_logs(host, name=None, port=80)` discovers public firmware loggers; passing a
+logger name returns its redacted rolling snapshot. It is read-only and does not
+register or alter an existing control session.
 
 ```python
 from botticelli.primitives import Robot, private_token, termination_cleanup
@@ -35,7 +38,10 @@ Motion calls accept `ttl` (default 0.5 s, maximum 60 s); renew by issuing fresh
 motion calls. A bounded reply wait comes first (`Robot(timeout=1)` by default);
 the hold lease starts after a valid ACK. Timeout faults the session without
 replaying motion. Lease expiry attempts known stop/home commands.
-`stop()` stops propulsion; positional homing happens at session exit.
+`servo_reset(channel)` zeros continuous speed or homes a positional servo;
+`motor_reset(channel)` zeros one DC output. `reset()` resets configured outputs.
+Untimed CLI state uses an unlimited hold lease with the independent heartbeat
+guard. Direct Python motion primitives retain their bounded `ttl` default.
 There is no automatic reconnect or replay of expired motion.
 
 Use `stream('imu', hz=10)`, `latest('imu')` and

@@ -1,6 +1,7 @@
 """Small K10 operations. Units and payloads follow binary-protocol.md."""
 import io
 import getpass
+import gzip
 import json
 import math
 import re
@@ -14,22 +15,106 @@ import warnings
 import wave
 from contextlib import contextmanager
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 from .protocol import K10Transport, decode_reply
 
 
-def private_token():
-    if not sys.stdin.isatty():
-        raise ValueError('Hardware sessions require a terminal for private TFT token entry')
+def read_logs(host, name=None, *, port=80, timeout=1):
+    """Read the public log API exposed by the installed logservice.html page."""
+    if name is not None and not re.fullmatch(r'[A-Za-z0-9_-]+', name):
+        raise ValueError('Invalid logger name')
+    path = '/api/logs' + ('/' + name if name is not None else '')
+    body = read_http(host, path, port=port, timeout=timeout)
+    if body.startswith(b'\x1f\x8b'):
+        with gzip.GzipFile(fileobj=io.BytesIO(body)) as compressed:
+            body = compressed.read(1024*1024+1)
+        if len(body) > 1024*1024:
+            raise ValueError('Decompressed log response exceeds size limit')
+    rows = json.loads(body)
+    required = ('name',) if name is None else ('ts', 'level', 'source', 'message')
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or any(k not in row for k in required) for row in rows):
+        raise ValueError('Malformed firmware log response')
+    # Never expose raw registration frames or credential-related firmware messages.
+    for row in rows:
+        for key in ('source', 'message'):
+            if key in row:
+                text = str(row[key])
+                row[key] = ('<credentials redacted>' if re.search(
+                    r'(?i)(RX\s*(?:41|47|48)|token|password|passwd|ssid|credential|\bwi-?fi\b)', text)
+                    else ''.join(c if c.isprintable() else f'\\x{ord(c):02x}' for c in text))
+    return rows
+
+
+def read_http(host, path, *, port=80, timeout=1, limit=1024*1024):
+    """Bound both total HTTP read time and size, including slow trickle responses."""
+    deadline = time.monotonic() + timeout
+    try:
+        response = urlopen(f'http://{host}:{port}{path}', timeout=timeout)
+    except HTTPError as error:
+        # HTTPError owns the response socket too. Release failed camera/log
+        # connections immediately rather than waiting for cyclic GC.
+        error.close()
+        raise
+    with response:
+        chunks, size = [], 0
+        while True:
+            if response.isclosed():
+                return b''.join(chunks)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError('HTTP read deadline exceeded')
+            response.fp.raw._sock.settimeout(remaining)
+            chunk = response.read1(min(65536, limit + 1 - size))
+            if not chunk:
+                return b''.join(chunks)
+            chunks.append(chunk)
+            size += len(chunk)
+            if size > limit:
+                raise ValueError('HTTP response exceeds size limit')
+
+
+def read_secret(path, label):
+    try:
+        with open(path, encoding='utf8') as stream:
+            value = stream.read(4097)
+    except (OSError, UnicodeError):
+        raise ValueError(f'Cannot read {label} file') from None
+    if len(value) > 4096:
+        raise ValueError(f'{label} file is too large')
+    return value.removesuffix('\n').removesuffix('\r')
+
+
+def private_entry(prompt):
+    # getpass uses the controlling terminal even when stdin is redirected.
     with warnings.catch_warnings():
         warnings.simplefilter('error', getpass.GetPassWarning)
         try:
-            token = getpass.getpass('Five-character TFT token (hidden): ')
-        except getpass.GetPassWarning as error:
-            raise ValueError('Private token entry unavailable') from error
+            return getpass.getpass(prompt)
+        except (getpass.GetPassWarning, EOFError):
+            raise ValueError('Private entry unavailable; use a credential file in noninteractive sessions') from None
+
+
+def private_token():
+    token = private_entry('Five-character TFT token (hidden): ')
     if len(token) != 5 or any(not 33 <= ord(c) <= 126 for c in token):
         raise ValueError('Use five printable ASCII characters shown on the TFT')
     return token
+
+
+def private_wifi_password():
+    return private_entry('WiFi password (hidden): ')
+
+
+def wifi_frame(ssid, password):
+    """Encode the length-prefixed UTF-8 fields documented for SET_WIFI."""
+    try:
+        network, secret = ssid.encode('utf8'), password.encode('utf8')
+    except (AttributeError, UnicodeError):
+        raise ValueError('WiFi credentials must be valid UTF-8 strings') from None
+    if not 1 <= len(network) <= 255 or len(secret) > 255 or b'\0' in network + secret:
+        raise ValueError('WiFi SSID must be 1..255 UTF-8 bytes and password 0..255 bytes, without NUL')
+    return b'\x48' + bytes([len(network)]) + network + bytes([len(secret)]) + secret
 
 
 @contextmanager
@@ -139,7 +224,7 @@ class Robot:
     Motion has a bounded lease (default 0.5 s). Repeat motion calls to renew it.
     Cleanup is best-effort; ACKs are not physical position feedback.
     """
-    def __init__(self, host, token, *, port=24642, timeout=1.0, http_port=80, geomag_rate_format='u16be', debug=False):
+    def __init__(self, host, token, *, port=24642, timeout=1.0, http_port=80, geomag_rate_format='u8', debug=False):
         if not host or not re.fullmatch(r'[A-Za-z0-9.-]+', host):
             raise ValueError('Set host to the K10 IP or hostname')
         integer(port, 1, 65535); integer(http_port, 1, 65535)
@@ -152,6 +237,9 @@ class Robot:
         self.debug = debug
         self._token = token
         self.transport = None
+        self.observation_only = False
+        self.servo_control_enabled = False
+        self.event_queue = None
         self.attempted = self.registered = False
         self.continuous, self.homes, self.streams = set(), {}, {}
         self.cleanup_errors = []
@@ -175,14 +263,14 @@ class Robot:
         token, self._token = self._token, ''
         if not isinstance(token, str) or len(token) != 5 or any(not 33 <= ord(c) <= 126 for c in token):
             raise ValueError('Use five printable ASCII characters from the TFT')
-        self.transport = K10Transport(self.host, self.port, self.timeout, debug=self.debug)
+        self.transport = K10Transport(self.host, self.port, self.timeout, debug=self.debug, event_queue=self.event_queue)
         try:
             self.attempted = True
             self.transport.log('SESSION', 'register master')
             self.transport.request(b'\x41' + token.encode('ascii'))
             self.registered = True
             self.transport.log('SESSION', 'registration confirmed')
-            self.transport.start_heartbeat()
+            self.transport.start_heartbeat(isolated=True) if self.observation_only else self.transport.start_heartbeat()
         except BaseException:
             self.close()
             raise
@@ -192,7 +280,15 @@ class Robot:
     def _request(self, frame, length=2, decoder='ack', **kwargs):
         if not self.registered:
             raise RuntimeError('Open a registered Robot session first')
+        optional_device = self.observation_only and frame[0] in (0x51, 0x63, 0x71, 0x74, 0x75, 0x78)
+        if optional_device:
+            kwargs['allow_status'] = True
         body = self.transport.request(frame, length=length, **kwargs)
+        if body is None and decoder == 'raw' and frame == b'\x29':
+            return None
+        if optional_device and body[1]:
+            from .protocol import STATUS
+            raise ValueError(f'Device rejected action 0x{frame[0]:02x}: {STATUS[body[1]]}')
         try:
             if decoder in ('servo', 'motor', 'led') and body[2] != frame[1]:
                 raise ValueError('Reply channel mask does not match requested channels')
@@ -210,22 +306,33 @@ class Robot:
                 tuple(bytes([0x24, 1 << c]) + struct.pack('>h', h[0]) for c, h in sorted(self.homes.items())))
 
     def _lease(self, seconds):
+        if self.observation_only and not self.servo_control_enabled:
+            raise RuntimeError('Motion is disabled for observation-only sessions')
         if not math.isfinite(seconds) or not 0 < seconds <= 60:
             raise ValueError('Motion lease must be in (0, 60] seconds')
         if not self.registered:
             raise RuntimeError('Open a registered Robot session first')
         self.transport.motion_deadline = time.monotonic() + seconds
 
-    def _motion(self, frame, ttl):
+    def _motion(self, frame, ttl, send_before=None):
+        if self.observation_only and frame[0] not in (0x23, 0x24):
+            raise RuntimeError('Only explicitly enabled servo controls are available in the sensor session')
         self._lease(ttl)
         self.transport.log('MOTION', f'action=0x{frame[0]:02x} ACK budget={self.timeout:g}s hold lease={ttl:g}s')
         self.transport.motion_deadline += self.timeout  # bounded ACK wait, heartbeat stays independent
-        result = self._request(frame)
+        try:
+            result = self._request(frame, **({'send_before': send_before} if send_before is not None else {}))
+        except ValueError:
+            if not self.transport.fault.is_set():
+                self.transport.motion_deadline = float('inf')
+            raise
         self._lease(ttl)  # hold duration starts only after a valid, timely ACK
         self.transport.log('MOTION', f'ACK confirmed; hold lease={ttl:g}s started')
         return result
 
     def configure_servo(self, channel, kind, *, home=None, minimum=0, maximum=None):
+        if self.observation_only and not self.servo_control_enabled:
+            raise RuntimeError('Servo configuration is disabled for observation-only sessions')
         integer(channel, 0, 5)
         limits = servo_limits(kind, home, minimum, maximum)
         if kind == 'continuous':
@@ -239,13 +346,13 @@ class Robot:
             self.homes[channel] = limits
         self.transport.emergency_frames = self._emergency_frames()
 
-    def servo_angle(self, channel, degrees, *, ttl=.5):
+    def servo_angle(self, channel, degrees, *, ttl=.5, send_before=None):
         integer(channel, 0, 5)
         if channel not in self.homes:
             raise ValueError('Configure a positional servo with a safe home first')
         _, low, high = self.homes[channel]
         integer(degrees, low, high)
-        return self._motion(bytes([0x24, 1 << channel]) + struct.pack('>h', degrees), ttl)
+        return self._motion(bytes([0x24, 1 << channel]) + struct.pack('>h', degrees), ttl, send_before)
 
     def servo_increment(self, channel, delta, *, ttl=.5):
         integer(delta, -270, 270)
@@ -258,15 +365,26 @@ class Robot:
         self.servo_angle(channel, current + delta, ttl=ttl)
         return dict(previous_commanded_degrees=current, target_degrees=current+delta)
 
-    def servo_speed(self, channel, percent, *, ttl=.5):
+    def servo_speed(self, channel, percent, *, ttl=.5, send_before=None):
         integer(channel, 0, 5); integer(percent, -100, 100)
         if channel not in self.continuous:
             raise ValueError('Configure a continuous servo first')
-        return self._motion(bytes([0x23, 1 << channel, percent & 255]), ttl)
+        return self._motion(bytes([0x23, 1 << channel, percent & 255]), ttl, send_before)
 
     def servo_read(self, *channels):
         m = mask(channels, 6)
         return self._request(bytes([0x27, m]), 3 + 2*m.bit_count(), 'servo')
+
+    def leased_servo_speeds(self, channels, speeds, deadline, cancelled):
+        """Send continuous speeds under an independent stop deadline."""
+        if not self.servo_control_enabled or not 1 <= len(channels) <= 2 or len(speeds) != len(channels):
+            raise ValueError('Enable the selected continuous servo channels')
+        if len(set(channels)) != len(channels) or not set(channels) <= self.continuous:
+            raise ValueError('Select distinct, configured continuous servo channels')
+        targets = [integer(speed, -100, 100) for speed in speeds]
+        for channel, speed in zip(channels, targets):
+            self._request(bytes([0x23, 1 << channel, speed & 255]),
+                          send_before=deadline, cancelled=cancelled)
 
     def motor_speed(self, channel, percent, *, ttl=.5):
         integer(channel, 1, 4); integer(percent, -100, 100)
@@ -279,12 +397,17 @@ class Robot:
     def ping(self):
         return self._request(b'\x44' + secrets.token_bytes(4), 5, 'ping')
 
+    def set_wifi(self, ssid, password):
+        return self._request(wifi_frame(ssid, password))
+
     def name(self):
         return self._request(b'\x45', (2, 130), 'name')
 
     def battery(self, *, optional=False):
         if optional:
-            reply = self._request(b'\x29', 3, 'raw', allow_status=True)
+            reply = self._request(b'\x29', 3, 'raw', allow_status=True, optional_battery=self.observation_only)
+            if reply is None:
+                return {'error': 'Battery reply timed out while sensor data was arriving'}
             return {'battery_percent': reply[2]} if reply[1] == 0 and reply[2] <= 100 else {'error': 'Battery unavailable'}
         return self._request(b'\x29', 3, 'battery')
 
@@ -351,6 +474,8 @@ class Robot:
     def camera_illumination(self, enabled):
         if type(enabled) is not bool:
             raise ValueError('Use a boolean for illumination')
+        if not self.camera_controls()['illumination_supported']:
+            raise ValueError('HuskyLens illumination is unsupported by the installed firmware')
         return self._request(bytes([0x71, int(enabled)]))
 
     def imu_stream_state(self):
@@ -447,10 +572,15 @@ class Robot:
         url = f'http://{self.host}:{self.http_port}{path}'
         self.transport.log('HTTP-TX', f'{method} {url}', data)
         try:
-            with urlopen(Request(url, data=data, method=method), timeout=max(2, self.timeout)) as response:
+            headers = {'Content-Type':'audio/wav'} if data is not None else {}
+            with urlopen(Request(url, data=data, method=method, headers=headers), timeout=30 if data is not None or method == 'DELETE' else max(2, self.timeout)) as response:
                 body = response.read(1024*1024)
                 self.transport.log('HTTP-RX', f'status={response.status} {path}', body)
                 return body
+        except HTTPError as error:
+            detail = error.read(1024).decode('utf8', errors='replace').strip()
+            self.transport.log('HTTP-ERROR', f'{method} {path}: HTTP {error.code} {detail!r}')
+            raise RuntimeError(f'HTTP {error.code} {path}: {detail!r}') from None
         except Exception as error:
             self.transport.log('HTTP-ERROR', f'{method} {path}: {error}')
             raise
@@ -524,6 +654,30 @@ class Robot:
         confirmed.append(self._cleanup(b'\x28'))
         if not all(confirmed):
             raise RuntimeError('Stop not confirmed: ' + '; '.join(self.cleanup_errors))
+
+    def servo_reset(self, channel, *, bounded=False):
+        integer(channel, 0, 5)
+        if channel not in self.continuous and channel not in self.homes:
+            raise ValueError('Configure the servo before resetting it')
+        self.transport.motion_deadline = (time.monotonic()+2*self.timeout+.1 if bounded else float('inf'))
+        frame = (bytes([0x23, 1 << channel, 0]) if channel in self.continuous else
+                 bytes([0x24, 1 << channel]) + struct.pack('>h', self.homes[channel][0]))
+        if not self._cleanup(frame):
+            raise RuntimeError('Reset not confirmed: ' + '; '.join(self.cleanup_errors))
+        self.transport.motion_deadline = float('inf')
+        return {'ok':True}
+
+    def motor_reset(self, channel):
+        integer(channel, 1, 4)
+        self.transport.motion_deadline = float('inf')
+        self._request(bytes([0x21, 1 << (channel-1), 0]), cleanup=True)
+        return {'ok':True}
+
+    def reset(self):
+        self.stop()
+        for channel in sorted(self.homes):
+            self.servo_reset(channel)
+        return {'ok':True}
 
     @finish_cleanup()
     def close(self):

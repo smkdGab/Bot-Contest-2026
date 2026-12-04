@@ -4,17 +4,18 @@ Wire authority: binary-protocol.md, plus SensorsScreen's stream/illumination
 helpers. No undocumented sensor configuration or calibration payloads are sent.
 """
 import argparse
-from functools import partial
+from collections import Counter
 import math
+import os
 from pathlib import Path
 import re
 import shlex
 import sys
 import time
-from textwrap import fill
+import threading
 
 from .primitives import Robot, STREAMS, ALGORITHMS, SCREENS, servo_limits, filename, wav_bytes
-from .primitives import private_token, termination_cleanup
+from .primitives import private_token, private_wifi_password, read_secret, wifi_frame, termination_cleanup, read_logs
 from .protocol import STATUS, DebugTrace
 
 
@@ -40,108 +41,7 @@ CAPABILITIES = {
 }
 
 
-class HelpFormatter(argparse.ArgumentDefaultsHelpFormatter):
-    def _get_help_string(self, action):
-        return action.help if action.default is None else super()._get_help_string(action)
-
-
-class Parser(argparse.ArgumentParser):
-    """UNIX-style help generated from the arguments actually accepted."""
-    def __init__(self, *args, parent=None, **kwargs):
-        self.connection = getattr(parent, 'connection', None)
-        kwargs.setdefault('formatter_class', HelpFormatter)
-        super().__init__(*args, **kwargs)
-        self._positionals.title = 'ARGUMENTS'
-        self._optionals.title = 'OPTIONS'
-        if parent is None:
-            self.set_defaults(debug=False)
-        self.add_argument('--debug', action='store_true', default=argparse.SUPPRESS,
-                          help='readable command trace on stderr; accepted anywhere')
-        self.add_argument('--debug-wire', dest='debug', action='store_const', const='wire',
-                          default=argparse.SUPPRESS, help='full packet trace; accepted anywhere; redact tokens')
-
-    def add_argument(self, *args, **kwargs):
-        action = super().add_argument(*args, **kwargs)
-        if action.choices is not None:
-            action.metavar = action.metavar or (action.option_strings[-1].lstrip('-') if action.option_strings else action.dest).upper().replace('-', '_')
-            action.help = (action.help or action.dest) + '; choices: ' + ', '.join(map(str, action.choices))
-        if action.required:
-            action.help = (action.help or action.dest) + ' (required)'
-        return action
-
-    def add_subparsers(self, **kwargs):
-        kwargs.setdefault('title', 'commands (required)')
-        kwargs.setdefault('help', 'choose a command (required)')
-        kwargs.setdefault('parser_class', partial(type(self), parent=self))
-        return super().add_subparsers(**kwargs)
-
-    def synopsis(self):
-        operands, options, subcommand = [], [], []
-        formatter = self._get_formatter()
-        for action in self._actions:
-            if isinstance(action, argparse._HelpAction):
-                continue
-            if isinstance(action, argparse._SubParsersAction):
-                subcommand = ['COMMAND [ARGS]']
-                continue
-            value = formatter._format_args(action, action.metavar or action.dest.upper())
-            if action.option_strings:
-                token = action.option_strings[-1] + (' ' + value if action.nargs != 0 else '')
-                options.append(token if action.required else '[' + token + ']')
-            else:
-                operands.append(value)
-        prog = self.prog.removeprefix('k10').lstrip() if self.prog == 'k10' or self.prog.startswith('k10 ') else self.prog
-        if self.connection is not None and self.connection is not self:
-            prog = prog.replace(self.connection.prog, self.connection.prog + ' [CONNECTION OPTIONS]', 1)
-        options.sort(key=lambda option: '--debug' in option)
-        return ' '.join(filter(None, [prog, *operands, *options, *subcommand]))
-
-    def format_usage(self):
-        return fill('usage: ' + self.synopsis(), width=78, subsequent_indent='    ') + '\n'
-
-    def command_synopses(self):
-        groups = [a for a in self._actions if isinstance(a, argparse._SubParsersAction)]
-        if not groups:
-            yield self.synopsis()
-        for group in groups:
-            for child in group.choices.values():
-                yield from child.command_synopses()
-
-    def format_help(self):
-        formatter = self._get_formatter()
-        formatter.start_section('DESCRIPTION')
-        formatter.add_text(self.description)
-        formatter.end_section()
-        for group in self._action_groups:
-            formatter.start_section(group.title.upper())
-            formatter.add_arguments(group._group_actions)
-            formatter.end_section()
-        if self.connection is not None and self.connection is not self:
-            formatter.start_section('CONNECTION OPTIONS (before the component command)')
-            formatter.add_arguments(a for a in self.connection._optionals._group_actions if a.dest not in ('help', 'debug'))
-            formatter.end_section()
-        for action in self._actions:
-            if isinstance(action, argparse._SubParsersAction):
-                formatter.start_section('COMMAND SYNOPSIS')
-                for child in action.choices.values():
-                    for syntax in child.command_synopses():
-                        formatter.add_text(syntax)
-                formatter.end_section()
-        formatter.start_section('EXAMPLE')
-        formatter.add_text(self.synopsis())
-        formatter.add_text('Replace UPPERCASE operands; [brackets] mark optional arguments. Use COMMAND --help for details.')
-        formatter.end_section()
-        return self.format_usage() + '\n' + formatter.format_help()
-
-    def parse_known_args(self, args=None, namespace=None):
-        self.set_defaults(example=self.synopsis())
-        return super().parse_known_args(args, namespace)
-
-    def error(self, message):
-        message = re.sub(r'(--token(?:=|\s+))\S+', r'\1<redacted>', message)
-        self.print_usage(sys.stderr)
-        help_command = self.prog.removeprefix('k10 ').strip() + ' --help' if self.prog != 'k10' else 'help'
-        self.exit(2, f'{self.prog}: {message}\nExample: {self.synopsis()}\nHelp: {help_command}\n')
+from .cli_ui import Parser, UsageError, configure_shell, clear_terminal
 
 
 def command(commands, name, summary, *, device=None):
@@ -159,7 +59,7 @@ def output(value):
 
 def requested(args):
     hidden = {'run', 'upload', 'command', 'component', 'action', 'host', 'port', 'http_port',
-              'timeout', 'geomag_rate_format', 'dry_run', 'full', 'sensor', 'device_name', 'view', 'board', 'family', 'example', 'token', 'debug'}
+              'timeout', 'geomag_rate_format', 'dry_run', 'full', 'sensor', 'device_name', 'view', 'board', 'family', 'example', 'token', 'debug', 'logs', 'ssid', '_parser', 'output_format', 'token_file', 'password_file', 'connection_help'}
     values = {k:v for k,v in vars(args).items() if k not in hidden and v is not None}
     prefix = {'servo':'S', 'dc-motor':'M', 'led':'L'}.get(args.component)
     if prefix:
@@ -222,8 +122,11 @@ def add_sensor_commands(root, name):
     for verb in ('watch',) if name in ('bump', 'all') else ('read', 'watch'):
         p = command(actions, verb, 'Read one fresh sample as a table or color heatmap.' if verb == 'read' else
             'Watch readings in this terminal; pipes receive plain snapshots.', device=device)
-        p.add_argument('--seconds', type=finite_seconds, default=5. if verb=='watch' else 2., help='watch duration or streamed-read deadline, in (0, 60] seconds')
-        p.add_argument('--hz', type=integer_between(1,400), default=8 if name in ('lidar','intensity','camera','all') else 10, help='stream rate: LiDAR <=8, HuskyLens <=20, compass <=50, IMU <=400 Hz; unused for direct IMU/LiDAR reads')
+        if verb == 'read' and name in ('imu', 'lidar'):
+            p.set_defaults(hz=8 if name == 'lidar' else 10, seconds=None)
+        else:
+            p.add_argument('--duration' if verb == 'watch' else '--read-timeout', '--seconds', dest='seconds', type=finite_seconds, default=None if verb=='watch' else 2., help='optional watch duration; otherwise watch until Ctrl+C' if verb == 'watch' else 'maximum wait for a fresh streamed sample, in (0, 60] seconds')
+            p.add_argument('--hz', type=integer_between(1,400), default=8 if name in ('lidar','intensity','camera','all') else 10, help=f'stream rate in Hz, 1..{8 if name == 'all' else STREAMS[name][2]} for this sensor')
         p.set_defaults(full=False, cell=None)
         if name in ('lidar', 'intensity', 'all'):
             p.add_argument('--full', action='store_true', help='show all 512 exact values in numbered grids')
@@ -258,10 +161,25 @@ def add_components(parser, *, shell=True):
                           ('name', 'Read the K10 name.'), ('battery', 'Read DFR1216 battery charge in percent.')):
         command(groups, name, summary,
                 device='DFRobot DFR1216' if name == 'battery' else 'UniHiker K10')
+    if not shell:
+        command(groups, 'clear', 'Clear this terminal; keep the bot session connected.')
     if shell:
         command(groups, 'shell', 'Register once and run commands interactively. Use help COMMAND, exit or Ctrl+C.', device='UniHiker K10')
-    stop = command(groups, 'stop', 'Stop DC motors and explicitly selected continuous servos; best-effort network stop.', device='DFRobot DFR1216')
-    stop.add_argument('--continuous', nargs='+', type=channel('S',6), default=[], help='known continuous channels S0..S5 to zero individually')
+    wifi = command(groups, 'wifi', 'Configure stored WiFi credentials.', device='UniHiker K10')
+    actions = wifi.add_subparsers(dest='action', required=True)
+    setting = command(actions, 'set', 'Store WiFi credentials; password is entered at a hidden prompt.', device='UniHiker K10')
+    setting.epilog = ('Connect your computer to the bot’s current network and use its current IP for --host. '
+                      'The TFT token and WiFi password are prompted privately; --open skips the password prompt. '
+                      'Quote SSIDs containing spaces. Success confirms storage, not connectivity. '
+                      'This command does not reboot the bot. On timeout, check the bot before retrying. '
+                      'See CLI.md: Set WiFi credentials for setup instructions.')
+    setting.add_argument('ssid', help='network SSID, encoded as UTF-8')
+    setting.add_argument('--open', dest='open_network', action='store_true', help='store an empty password for an open network')
+    logs = command(groups, 'logs', 'Read live firmware logs over HTTP; no actuator motion.', device='UniHiker K10')
+    logs.add_argument('--duration', '--seconds', dest='seconds', type=finite_seconds, help='optional capture duration; otherwise capture until Ctrl+C')
+    reset = command(groups, 'reset', 'Zero speeds and home configured positional servos; selected new positional channels use type 270 and home 0.', device='DFRobot DFR1216')
+    reset.add_argument('--continuous', nargs='+', type=channel('S',6), default=[], help='additional continuous channels to zero')
+    reset.add_argument('--positional', nargs='+', type=channel('S',6), default=[], help='additional positional channels to home (270 degrees, home 0)')
     servo = command(groups, 'servo', 'Select positional servos (degrees) or continuous servos (speed).', device='DFRobot DFR1216, S0..S5')
     families = servo.add_subparsers(dest='family', required=True)
     for family, parent, summary in (
@@ -272,13 +190,14 @@ def add_components(parser, *, shell=True):
         positional = family == 'positional'
         root = command(parent, family, summary, device='DFRobot DFR1216')
         actions = root.add_subparsers(dest='action', required=True)
-        verbs = ('angle','increment','configure','read') if positional else ('speed','read') if dc else ('speed','configure')
+        verbs = ('angle','increment','configure','read','reset') if positional else ('speed','read','reset') if dc else ('speed','configure','reset')
         for verb in verbs:
             description = {'angle':'Set angle in degrees; return home at session exit.',
                 'increment':'Add degrees to the reported angle, within safe limits.',
                 'configure':'Configure only this servo channel.',
                 'read':'Read commanded values; no physical encoder feedback.',
-                'speed':'Set signed speed percent (-100..100), then stop after --seconds.'}[verb]
+                'speed':'Set signed speed percent (-100..100); maintain until reset or optional duration.',
+                'reset':'Return this channel to safe home.' if positional else 'Set this channel to zero speed.'}[verb]
             p = command(actions, verb, description, device='DFRobot DFR1216')
             p.add_argument('channels' if verb=='read' else 'channel', nargs='+' if verb=='read' else None,
                 type=channel('M',4,1) if dc else channel('S',6), metavar='CHANNEL',
@@ -287,14 +206,15 @@ def add_components(parser, *, shell=True):
                 p.add_argument('value', type=integer_between(0 if verb=='angle' else -270 if positional else -100, 270 if positional else 100),
                     metavar='ANGLE' if verb=='angle' else 'DELTA' if verb=='increment' else 'PERCENT',
                     help='angle in degrees' if verb=='angle' else 'signed change in degrees' if verb=='increment' else 'signed speed percent; 0 stops')
-                p.add_argument('--seconds', type=finite_seconds, default=1., metavar='SECONDS',
-                    help=('hold speed for SECONDS, then stop' if verb == 'speed' else
-                          'keep the session active for SECONDS; home on exit') + '; greater than 0, at most 60')
-            if positional and verb != 'read':
+                p.add_argument('--duration', '--seconds', dest='seconds', type=finite_seconds, metavar='DURATION',
+                    help='optional hold in seconds, then reset this channel; otherwise maintain until reset/Ctrl+C')
+            if positional and verb not in ('read', 'reset'):
                 p.add_argument('--type', dest='servo_type', type=int, choices=(180,270), default=270, help='positional servo range in degrees')
                 p.add_argument('--home', type=integer_between(0,270), default=0, help='home angle on exit, in degrees')
                 p.add_argument('--min-angle', type=integer_between(0,270), default=0, help='safe lower endpoint in degrees')
                 p.add_argument('--max-angle', type=integer_between(0,270), help='safe upper endpoint; default: servo type range')
+            if verb in ('angle', 'increment', 'speed'):
+                p.add_argument('--screen', choices=SCREENS, help='select a TFT screen in this session before motion')
     led = command(groups, 'led', 'Control K10 NeoPixels and DFR1216 WS2812 LEDs.', device='UniHiker K10 / DFRobot DFR1216')
     led.set_defaults(board=False)
     led_actions = led.add_subparsers(dest='action', required=True)
@@ -314,6 +234,7 @@ def add_components(parser, *, shell=True):
                 p.add_argument('--brightness', type=integer_between(0,255), default=64, help='raw firmware brightness byte 0..255, default 64')
     screen = command(groups, 'screen', 'Select a K10 TFT screen or move to the next/previous screen.', device='UniHiker K10 TFT')
     screen.add_argument('screen', choices=(*SCREENS,'next','previous'), help='screen name or navigation direction')
+    screen.add_argument('--duration', '--seconds', dest='seconds', type=finite_seconds, help='optional session hold; screen selection itself is instantaneous')
     sensor = command(groups, 'sensor', 'Read or configure sensors, grouped by physical device.').add_subparsers(dest='device', required=True)
     for name in ('lidar', 'imu', 'compass', 'huskylens', 'all'):
         stream = 'camera' if name == 'huskylens' else name
@@ -347,15 +268,18 @@ def add_components(parser, *, shell=True):
 
 
 def add_parser(commands):
-    parser = command(commands, 'hardware', 'Test K10 components. Live sessions register once; help and dry-run are offline. Put connection options before the component command.', device='UniHiker K10 / DFRobot DFR1216')
+    parser = command(commands, 'hardware', 'Test K10 components. Live sessions register once; help and dry-run are offline. Choose a command below. Connection options work anywhere in a hardware invocation.', device='UniHiker K10 / DFRobot DFR1216')
     parser.connection = parser
-    parser.add_argument('--host',help='bot IP or hostname (required for live commands)')
+    parser.add_argument('--host', '--hostname', dest='host', default=os.environ.get('BOTTICELLI_HOST'), help='bot IP or hostname (required for live commands)')
     parser.add_argument('--token', type=tft_token, metavar='TOKEN', help='five-character TFT token; omit for a hidden prompt')
     parser.add_argument('--port', type=integer_between(1,65535),default=24642, help='K10 UDP port')
     parser.add_argument('--http-port', type=integer_between(1,65535),default=80, help='HTTP port for sound operations')
+    parser.add_argument('--logs', action='store_true', help='capture live firmware logs alongside this command, including cleanup')
     parser.add_argument('--timeout', type=float, default=1.0, help='UDP reply timeout seconds (0.05..2); independent of --seconds and heartbeat timing')
-    parser.add_argument('--geomag-rate-format',choices=('u16be','u8'),default='u16be', help='explicit compass rate encoding; no automatic fallback')
+    parser.add_argument('--geomag-rate-format',choices=('u16be','u8'),default='u8', help='explicit compass rate encoding; u8 verified on installed 8341ec4; no automatic fallback')
     parser.add_argument('--dry-run',action='store_true',help='validate and show operations without sockets or token prompt')
+    parser.add_argument('--token-file', type=Path, help='read TFT token privately from a file')
+    parser.add_argument('--password-file', type=Path, help='read WiFi password privately from a file')
     add_components(parser)
     parser.set_defaults(run=run)
 
@@ -364,7 +288,9 @@ def add_parser(commands):
 def validate(args):
     """Validate a command before registration or any actuator configuration."""
     c, a = args.component, getattr(args, 'action', None)
-    if c == 'servo' and args.family == 'positional' and a != 'read':
+    if c == 'reset' and set(args.continuous) & set(args.positional):
+        raise ValueError('A channel cannot be both continuous and positional')
+    if c == 'servo' and args.family == 'positional' and a not in ('read', 'reset'):
         try:
             limits = servo_limits(args.servo_type, args.home, args.min_angle, args.max_angle)
         except ValueError as error:
@@ -379,6 +305,10 @@ def validate(args):
         for name in names:
             if args.hz > STREAMS[name][2]:
                 raise ValueError(f'{SENSOR_NAMES[name]}: --hz {args.hz} exceeds the limit; use --hz 1..{STREAMS[name][2]}')
+    if c == 'wifi':
+        if args.open_network and getattr(args, 'password_file', None):
+            raise UsageError('Use either --open or --password-file, not both')
+        wifi_frame(args.ssid, '')
     if c == 'sound':
         if a in ('play', 'upload', 'delete'):
             filename(args.filename)
@@ -396,26 +326,87 @@ class Bench(Robot):
         args.token = None
         super().__init__(args.host or 'offline', token if token is not None else '', port=args.port, timeout=args.timeout,
                          http_port=args.http_port, geomag_rate_format=args.geomag_rate_format, debug=getattr(args, 'debug', False))
+        if getattr(args, 'token_file', None):
+            if token is not None:
+                raise UsageError('Use either --token or --token-file')
+            self._token = read_secret(args.token_file, 'token')
         self.args = args
         self.token_provider = token_provider or private_token
+        self.log_done = threading.Event()
+        self.log_thread = None
+        self.log_previous = {}
+        self.log_names = []
+        self.log_error = None
 
     def connect(self):
         if not self.attempted and not self._token:
             self._token = self.token_provider()
         super().connect()
+        if (getattr(self.args, 'logs', False) or self.args.component == 'logs') and self.log_thread is None:
+            self.log_names = [row['name'] for row in read_logs(self.host, port=self.http_port)]
+            self.poll_logs()
+            self.log_thread = threading.Thread(target=self.follow_logs, name='k10-board-logs', daemon=True)
+            self.log_thread.start()
+
+    def poll_logs(self):
+        batch = []
+        for name in self.log_names:
+            rows = read_logs(self.host, name, port=self.http_port)
+            current = Counter(tuple(row[k] for k in ('ts', 'level', 'source', 'message')) for row in rows)
+            fresh = current - self.log_previous.get(name, Counter())
+            for row in rows:
+                key = tuple(row[k] for k in ('ts', 'level', 'source', 'message'))
+                if fresh[key]:
+                    batch.append((row['ts'], row['level'], name, row['source'].strip(), row['message']))
+                    fresh[key] -= 1
+            self.log_previous[name] = current
+        if batch and self.args.component == 'logs':
+            for stamp, level, name, source, message in sorted(batch, key=lambda row: row[0]):
+                output(dict(test='firmware log', timestamp_ms=stamp, level=level, logger=name, source=source, message=message))
+            return
+        if batch:
+            print('BOT MS     LEVEL   LOGGER SOURCE       MESSAGE', file=sys.stderr, flush=True)
+            for stamp, level, name, source, message in sorted(batch, key=lambda row: row[0]):
+                print(f'{stamp:>10} {level:<7} {name:<6} {source:<12} {message}', file=sys.stderr, flush=True)
+
+    def follow_logs(self):
+        try:
+            while not self.log_done.wait(.5):
+                self.poll_logs()
+            self.poll_logs()  # include firmware stop/unregister messages
+        except Exception as error:
+            self.log_error = str(error)
+            print(f'Firmware log capture failed: {error}', file=sys.stderr)
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            self.log_done.set()
+            if self.log_thread is not None:
+                self.log_thread.join(timeout=5)
+                if self.log_thread.is_alive():
+                    self.log_error = 'Firmware log capture did not finish within five seconds'
+                    print(self.log_error, file=sys.stderr)
 
     def wait(self, seconds):
         started = time.monotonic()
-        self.transport.log('HOLD', f'begin duration={seconds:g}s')
-        deadline = time.monotonic() + seconds
+        self.transport.log('HOLD', f'begin duration={seconds}s' if seconds is not None else 'maintain until Ctrl+C')
+        deadline = time.monotonic() + seconds if seconds is not None else float('inf')
         while time.monotonic() < deadline:
+            if self.args.component == 'logs' and self.log_error:
+                raise RuntimeError('Firmware log capture failed: ' + self.log_error)
             if self.transport.fault.is_set():
                 raise RuntimeError(self.transport.fault_reason or 'Communication failed; session stopped')
             self.transport.done.wait(min(.02, max(0, deadline-time.monotonic())))
-        self.transport.log('HOLD', f'end elapsed={time.monotonic()-started:.3f}s; stop requested')
+        self.transport.log('HOLD', f'end elapsed={time.monotonic()-started:.3f}s')
 
     def execute(self, args):
         validate(args)
+        if args.component == 'logs':
+            self.args.logs = True
+        from .display import set_output_format
+        set_output_format(getattr(args, 'output_format', getattr(self.args, 'output_format', 'text')))
         if getattr(args, 'debug', False):
             self.debug = args.debug
         c, a = args.component, getattr(args, 'action', None)
@@ -426,8 +417,8 @@ class Bench(Robot):
             output(CAPABILITIES)
             return
         if self.args.dry_run:
-            output(dict(test='dry run: '+label, device=device, register=True, request=requested(args),
-                cleanup='stop propulsion; home selected positional servos; disable streams; unregister'))
+            output(dict(test='dry run: '+label, device=device, message='Would run '+label, parameters=requested(args),
+                        cleanup='Stop configured motion outputs and unregister; no commands sent.'))
             return
         self.connect()
         if self.debug:
@@ -435,29 +426,51 @@ class Bench(Robot):
                 self.transport.trace = DebugTrace(wire=self.debug == 'wire')
             self.transport.trace.wire = self.debug == 'wire'
         self.transport.log('COMMAND', label)
-        duration = getattr(args, 'seconds', 0) if c in ('servo', 'dc-motor') else 0
+        motion = c in ('servo', 'dc-motor') and a in ('angle', 'increment', 'speed')
+        duration = getattr(args, 'seconds', None) if motion else None
         motion_started = None
         held_seconds = None
         result = None
         try:
-            if c in ('ping', 'name', 'battery'):
+            if motion and getattr(args, 'screen', None):
+                self.screen(args.screen)
+            if c == 'logs':
+                self.wait(args.seconds)
+                return
+            elif c in ('ping', 'name', 'battery'):
                 result = getattr(self, c)()
-            elif c == 'stop':
-                self.continuous.update(args.continuous)
-                self.stop()
+            elif c == 'wifi':
+                password = ('' if args.open_network else read_secret(self.args.password_file, 'WiFi password')
+                            if getattr(self.args, 'password_file', None) else private_wifi_password())
+                try:
+                    result = self.set_wifi(args.ssid, password)
+                finally:
+                    password = ''
+            elif c == 'reset':
+                for ch in args.continuous:
+                    self.configure_servo(ch, 'continuous')
+                for ch in args.positional:
+                    if ch not in self.homes:
+                        self.configure_servo(ch, 270, home=0)
+                result = self.reset()
             elif c in ('servo', 'dc-motor'):
                 if a == 'read':
                     result = (self.motor_read if c == 'dc-motor' else self.servo_read)(*[ch+(c=='dc-motor') for ch in args.channels])
                 elif c == 'dc-motor':
-                    result = self.motor_speed(args.channel+1, args.value, ttl=min(60, duration+.1))
+                    result = (self.motor_reset(args.channel+1) if a == 'reset' else
+                              self.motor_speed(args.channel+1, args.value, ttl=min(60, (duration or .5)+.1)))
                 else:
-                    kind = args.servo_type if args.family == 'positional' else 'continuous'
-                    self.configure_servo(args.channel, kind, home=getattr(args, 'home', None),
-                        minimum=getattr(args, 'min_angle', 0), maximum=getattr(args, 'max_angle', None))
+                    kind = getattr(args, 'servo_type', 270) if args.family == 'positional' else 'continuous'
+                    configured = args.channel in (self.homes if args.family == 'positional' else self.continuous)
+                    if a != 'reset' or not configured:
+                        self.configure_servo(args.channel, kind, home=getattr(args, 'home', 0 if kind != 'continuous' else None),
+                            minimum=getattr(args, 'min_angle', 0), maximum=getattr(args, 'max_angle', None))
+                    if a == 'reset':
+                        result = self.servo_reset(args.channel)
                     if a in ('angle', 'increment', 'speed'):
                         if a == 'speed':
                             self.servo_speed(args.channel, 0)
-                        result = getattr(self, 'servo_'+a)(args.channel, args.value, ttl=min(60, duration+.1))
+                        result = getattr(self, 'servo_'+a)(args.channel, args.value, ttl=min(60, (duration or .5)+.1))
             elif c == 'led':
                 base = 'board_led' if args.board else 'led'
                 channels = [args.index] if args.board and a != 'read' else [] if args.board else args.channels
@@ -467,6 +480,8 @@ class Bench(Robot):
                     result = getattr(self, base+'_'+a)(*channels)
             elif c == 'screen':
                 result = self.screen(args.screen)
+                if args.seconds is not None:
+                    self.wait(args.seconds)
             elif c == 'sensor':
                 s = args.sensor
                 if a == 'read' and s in ('imu', 'lidar'):
@@ -492,17 +507,25 @@ class Bench(Robot):
                 elif a == 'upload': result = self.sound_upload(args.filename, args.upload)
                 elif a == 'volume': result = self.sound_volume(args.value)
                 else: result = getattr(self, 'sound_'+a)(args.filename)
-            if duration:
+            if motion:
                 motion_started = time.monotonic()
+                if duration is None:
+                    self.transport.motion_deadline = float('inf')
+                    output({'test':label, 'device':device, 'parameters':requested(args),
+                            'state':'maintained', 'message':'Use reset in the shell; Ctrl+C resets outputs and exits.'})
+                    if self.args.component != 'shell':
+                        self.wait(None)
+                    return
+                self.transport.motion_deadline = time.monotonic() + duration + .1
                 self.wait(duration)
         finally:
-            if duration:
+            if motion and (duration is not None or sys.exc_info()[0] is not None):
                 failed = sys.exc_info()[0] is not None
                 if motion_started is not None:
                     held_seconds = time.monotonic()-motion_started
                 try:
-                    self.stop()  # before potentially blocked console output
-                except RuntimeError:
+                    (self.motor_reset(args.channel+1) if c == 'dc-motor' else self.servo_reset(args.channel))
+                except (RuntimeError, ValueError):
                     if not failed:
                         raise  # pending cleanup errors are reported separately
         details = {'request':requested(args)} if not result or result.get('ok') else {}
@@ -511,6 +534,8 @@ class Bench(Robot):
         if c=='sensor' and a=='read':
             details.update(sensor=args.sensor, _received_at=time.monotonic(),
                            _cell=getattr(args, 'cell', None), _full=args.full)
+        if c == 'wifi':
+            result = {'message': 'WiFi credentials saved. Network connectivity has not been verified.'}
         output({'test':label, 'device':device, **details, **(result or {'ok':True})})
 
     def watch(self, options):
@@ -532,7 +557,7 @@ class Bench(Robot):
                         view.update(records)
                         raise RuntimeError('Sensor stream rejected')
                 else: enabled.append(action)
-            deadline, next_draw = time.monotonic()+options['seconds'], 0
+            deadline, next_draw = (time.monotonic()+options['seconds'] if options['seconds'] is not None else float('inf')), 0
             while time.monotonic() < deadline:
                 if self.transport.fault.is_set():
                     raise RuntimeError(self.transport.fault_reason or 'Sensor session or heartbeat failed')
@@ -575,11 +600,16 @@ class Bench(Robot):
 def run(args):
     if not math.isfinite(args.timeout) or not .05 <= args.timeout <= 2:
         raise ValueError(f'--timeout {args.timeout} is invalid; use 0.05..2 seconds')
+    from .display import set_output_format
+    set_output_format(getattr(args, 'output_format', 'text'))
     offline = args.dry_run or args.component == 'capabilities'
     if not offline and not args.host:
-        raise ValueError('Missing --host: use hardware --host YOUR_BOT_IP before the component command')
+        raise UsageError('Missing bot address. Pass --host HOST or set BOTTICELLI_HOST.')
     if args.component != 'shell':
-        validate(args)
+        try:
+            validate(args)
+        except ValueError as error:
+            raise UsageError(str(error)) from error
     elif not sys.stdin.isatty():
         raise ValueError('Interactive shell requires a terminal')
     bench = Bench(args)
@@ -588,8 +618,10 @@ def run(args):
             if args.component == 'shell':
                 parser = Parser(prog='k10', description='K10 hardware shell; connection is already registered. Type exit to finish.')
                 add_components(parser, shell=False)
+                parser.set_defaults(output_format=getattr(args, 'output_format', 'text'))
+                restore_completion = configure_shell(parser)
                 if not offline: bench.connect()  # register before the first prompt
-                print('K10 bench. Type help for commands, exit to stop and return selected servos home.')
+                print('K10 bench. Type help for commands, clear to clear the terminal, exit to stop and return selected servos home.', file=sys.stderr)
                 while True:
                     try: line = input('k10> ').strip()
                     except EOFError: break
@@ -605,17 +637,22 @@ def run(args):
                         validate(parsed)
                     except (SystemExit, argparse.ArgumentError, ValueError, OSError) as error:
                         if not isinstance(error, SystemExit):
-                            print(f'Invalid command: {error}\nExample: {parsed.example if parsed else "help"}', file=sys.stderr)
+                            print(f'Invalid command: {error}', file=sys.stderr)
+                        continue
+                    if parsed.component == 'clear':
+                        clear_terminal()
                         continue
                     try:
                         bench.execute(parsed)
-                    except ValueError as error:
+                    except (ValueError, OSError, RuntimeError) as error:
                         if bench.transport is not None and bench.transport.fault.is_set():
                             raise
-                        print(f'Invalid command: {error}\nExample: {parsed.example}', file=sys.stderr)
+                        print(f'Invalid command: {error}', file=sys.stderr)
             else:
                 bench.execute(args)
         finally:
+            if 'restore_completion' in locals():
+                restore_completion()
             bench.close()
             for error in bench.cleanup_errors: print('Cleanup not confirmed: '+error, file=sys.stderr)
     if bench.cleanup_errors:

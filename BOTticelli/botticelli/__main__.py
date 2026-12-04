@@ -1,4 +1,4 @@
-"""CLI entry point. Hardware access is confined to explicit drive/bench commands."""
+"""CLI entry point. Hardware access is confined to explicit live commands."""
 from dataclasses import replace
 import math
 from pathlib import Path
@@ -7,6 +7,7 @@ import time
 
 from .primitives import private_token, termination_cleanup, finish_cleanup
 from .hardware import Parser, command, tft_token
+from .cli_ui import UsageError
 
 
 @termination_cleanup()
@@ -17,13 +18,23 @@ def drive(args):
     token = getattr(args, 'token', None)
     args.token = None
     config = load(args.config)
+    if args.backend == 'real':
+        import os
+        host = getattr(args, 'host', None) or os.environ.get('BOTTICELLI_HOST')
+        if host:
+            config = replace(config, hardware=replace(config.hardware, host=host))
+        if getattr(args, 'token_file', None):
+            from .primitives import read_secret
+            if token is not None:
+                raise UsageError('Use either --token or --token-file')
+            token = read_secret(args.token_file, 'token')
     config.validate(real=args.backend == "real")
     if args.seconds is not None and (not math.isfinite(args.seconds) or not 0 < args.seconds <= 3600):
-        raise ValueError("--seconds must be in (0, 3600]")
+        raise UsageError("--seconds must be in (0, 3600]")
     if args.headless and (args.backend != "sim" or args.seconds is None):
-        raise ValueError("Headless runs require --backend sim and bounded --seconds")
+        raise UsageError("Headless runs require --backend sim and bounded --seconds")
     if args.screenshot and (args.headless or args.backend != "sim" or args.seconds is None):
-        raise ValueError("Screenshot checks require a bounded, windowed simulation")
+        raise UsageError("Screenshot checks require a bounded, windowed simulation")
     if args.backend == "real":
         from .control import K10
         backend = K10(config, private_token() if token is None else token, debug=getattr(args, 'debug', False))
@@ -90,6 +101,15 @@ def replay(args):
     from .recording import lidar_from_dict, observation_from_dict, read
     records = iter(read(args.path))
     metadata = next(records)
+    if metadata.get('type') == 'metadata' and metadata.get('schema') == 3:
+        if not args.headless:
+            raise ValueError('Use dashboard --replay FILE to view sensor recordings')
+        from .sensor_session import ReplaySession
+        session = ReplaySession(args.path)
+        session.control(position=session.duration)
+        from .display import output
+        output(dict(test='offline replay', records=len(session.records), backend='sensors', complete=session.complete))
+        return
     if metadata.get("type") == "metadata" and metadata.get("schema") == 2 and metadata.get("backend") == "battle":
         from .battle_runtime import replay_battle
         return replay_battle(args, metadata, records)
@@ -180,9 +200,12 @@ def run_battle(args):
 
 def build_parser():
     parser = Parser(prog='python -m botticelli', description='K10 hardware control and offline driving practice.')
+    parser.add_argument('--version', action='version', version='%(prog)s 0.1.0')
     commands = parser.add_subparsers(dest="command", required=True)
     from .hardware import add_parser
     add_parser(commands)
+    from .web_dashboard import add_parser as add_web_parser
+    add_web_parser(commands)
     default_config = str(Path(__file__).resolve().parent.parent / "config" / "bot.yaml")
     check = command(commands, 'gamepad-check', 'Inspect gamepad input offline; close the window to exit.')
     check.add_argument("--config", default=default_config, help='gamepad configuration YAML')
@@ -190,6 +213,8 @@ def build_parser():
     control = command(commands, 'drive', 'Drive with a gamepad: hold A to enable, release A to stop. Real mode uses the TFT token.')
     control.add_argument("--backend", choices=("sim", "real"), default='sim', help='simulation or K10 hardware')
     control.add_argument('--token', type=tft_token, metavar='TOKEN', help='five-character TFT token for real mode; omit for a hidden prompt')
+    control.add_argument('--host', help='bot address; overrides BOTTICELLI_HOST and hardware.host in YAML')
+    control.add_argument('--token-file', type=Path, help='read TFT token from a file')
     control.add_argument("--config", default=default_config, help='vehicle and hardware configuration YAML')
     control.add_argument("--record", metavar="FILE", help='create a new JSONL recording; existing files are not overwritten')
     control.add_argument("--headless", action="store_true", help='offline simulation without a window; requires --seconds')
@@ -215,13 +240,22 @@ def build_parser():
 def main():
     parser = build_parser()
     args = parser.parse_args()
+    from .display import set_output_format
+    set_output_format(getattr(args, 'output_format', 'text'))
     try:
         args.run(args)
     except KeyboardInterrupt:
         print("Interrupted; cleanup attempted (see any errors above).", file=sys.stderr)
-    except (OSError, RuntimeError, ValueError, TypeError) as error:
-        example = getattr(args, 'example', 'python -m botticelli --help')
-        parser.exit(1, f'BOTticelli: {error}\nExample: {example}\n')
+        raise SystemExit(130)
+    except UsageError as error:
+        getattr(args, '_parser', parser).error(str(error))
+    except BrokenPipeError:
+        # Redirect remaining interpreter flushes after downstream readers close.
+        import os
+        sys.stdout = open(os.devnull, 'w')
+        raise SystemExit(1)
+    except (OSError, RuntimeError, ValueError, TypeError, EOFError) as error:
+        parser.exit(1, f'BOTticelli: {error}\n')
 
 
 if __name__ == "__main__":

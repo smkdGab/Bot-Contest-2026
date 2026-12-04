@@ -29,6 +29,11 @@ in shell history/process arguments; program output and recordings exclude them.
 Never store the token in config or logs.
 Help, capabilities and dry-run are offline.
 
+Untimed CLI motion remains active until explicit actuator `reset` or session exit.
+Standalone commands keep the heartbeat running until Ctrl+C; shell commands return
+to the prompt. An explicit duration resets only the commanded channel afterward.
+The heartbeat fault guard stays active; only the CLI's untimed hold lease is unlimited.
+
 Cleanup sends speed zero individually to configured continuous servos, then
 best-effort `STOP_ALL_MOTORS`, homes explicitly configured positional servos,
 disables streams and unregisters. Servo reads do not infer a type or home.

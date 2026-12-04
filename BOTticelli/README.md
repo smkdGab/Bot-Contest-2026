@@ -19,11 +19,15 @@ python -m pip install --no-deps -e .
 
 ## Start
 
+After installation, use `botticelli` or `python -m botticelli`. Run
+`botticelli --connection-help` for connection settings and credential files.
+
 ```bash
 python -m botticelli --help
 python -m botticelli hardware --host YOUR_BOT_IP shell
 python -m botticelli drive --backend sim
 python -m botticelli battle
+python -m botticelli dashboard --host YOUR_BOT_IP
 ```
 
 For real driving, calibrate [config/bot.yaml](config/bot.yaml), set the host and
@@ -31,6 +35,8 @@ confirmation fields, then use `drive --backend real`. Release gamepad A once,
 then hold A to drive; release it to stop.
 
 - [CLI reference](CLI.md): commands and examples; every command accepts `-h` / `--help`.
+- [Local sensor dashboard](DASHBOARD.md): browser sensors, explicit servo controls, recording, and offline replay.
+- [Set WiFi credentials](CLI.md#set-wifi-credentials): hidden password entry or open network.
 - [Hardware setup and safety](HARDWARE.md).
 - [Python primitives](PRIMITIVES.md).
 - [Battle controls](BATTLE.md) and [configuration](config/battle.yaml).
@@ -46,5 +52,6 @@ calibration and device compatibility still require hardware checks.
 | `control.py` | Driving rules, K10 adapter and control worker; hardware calls go through `Robot` |
 | `__main__.py`, `hardware.py` | CLI commands and interactive shell |
 | `display.py`, `dashboard.py` | Terminal tables, shared distance colors and pygame views |
+| `sensor_session.py`, `web_dashboard.py`, `web/` | Observation runtime, local HTTP/SSE server, and packaged browser assets |
 | `simulation.py`, `battle*.py` | Offline driving and battle practice |
 | `config.py`, `recording.py` | Validated settings and record/replay |

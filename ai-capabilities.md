@@ -71,7 +71,11 @@ WiFi changes are saved to NVS by the firmware. Reconnect/reboot behavior depends
 
 ## Logs
 
-The firmware has rolling loggers for bot, service, debug, and ESP logs. Current `/data`-only pages cannot expose live log CRUD unless firmware already provides a log HTTP endpoint. Logs are visible through the K10 TFT log screens.
+The firmware has rolling loggers for bot, service, debug, and ESP logs. Builds
+with `logservice.html` expose read-only HTTP log access through `/api/logs` and
+`/api/logs/<name>`, with downloads at `/logs/<name>`. See the verified response
+format and build caveat in [communication.md](communication.md#live-firmware-logs).
+Logs are also visible through the K10 TFT log screens.
 
 ## Limits for AI Agents
 

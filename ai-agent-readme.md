@@ -52,6 +52,6 @@ Static pages can call the existing endpoints:
 | User scripts/actions | `/scripts`, `/scripts/<name>` GET/POST/DELETE |
 | Camera | `/cam/snapshot`, `/cam/stream` |
 | Build info | `/api/buildinfo.json`, `/buildinfo.json` |
-| Logs | Visible on the TFT log screens; no HTTP log CRUD endpoint exists in `/data` alone |
+| Logs | Read-only `/api/logs`, `/api/logs/<name>`, `/logs/<name>` on builds exposing `logservice.html`; also visible on TFT screens |
 
 Because this implementation is restricted to `/data`, new firmware routes cannot be added here. Pages and docs must use the endpoints already exposed by the firmware.
